@@ -1,0 +1,35 @@
+import nodemailer from "nodemailer";
+
+export function canSendMail() {
+  return Boolean(
+    process.env.SMTP_HOST &&
+    process.env.SMTP_PORT &&
+    process.env.SMTP_USER &&
+    process.env.SMTP_PASSWORD &&
+    process.env.MAIL_FROM,
+  );
+}
+
+export async function sendTemporaryLoginEmail(input: {
+  to: string;
+  name: string;
+  username: string;
+  password: string;
+}) {
+  if (!canSendMail()) return false;
+  const port = Number(process.env.SMTP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid SMTP port.");
+  const transport = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    secure: process.env.SMTP_SECURE === "true" || port === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+  });
+  await transport.sendMail({
+    from: process.env.MAIL_FROM,
+    to: input.to,
+    subject: "Your MBC Management sign-in details",
+    text: `Hello ${input.name},\n\nYour church account is ready.\nUsername: ${input.username}\nPassword: ${input.password}\n\nKeep these login details private. Contact your church administrator if you need help accessing your account.`,
+  });
+  return true;
+}

@@ -1,0 +1,551 @@
+"use client";
+
+import Link from "next/link";
+import { BrandLogo } from "@/app/components/brand-logo";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { MEMBER_STATUSES, type MemberStatus } from "@/lib/domain";
+import { SearchableSelect } from "@/app/components/searchable-select";
+import { FeedbackToast } from "@/app/components/feedback";
+import { apiErrorMessage } from "@/lib/client/api-error";
+import { LogoutButton } from "../../dashboard/logout-button";
+
+type Person = {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  status: MemberStatus;
+  memberGroup: "youth" | "adult" | null;
+  gender: "female" | "male" | "prefer_not_to_say" | null;
+  churchPosition: string | null;
+  churchPositionId: number | null;
+  preferredName: string | null;
+  birthDate: string | null;
+  address: string | null;
+  emergencyContactName: string | null;
+  emergencyContactRelationship: string | null;
+  emergencyContactPhone: string | null;
+  staffNotes: string | null;
+  memberSinceYear: number | null;
+  savedDate: string | null;
+  baptismDate: string | null;
+  invitedByMemberId: number | null;
+  invitedByName: string | null;
+  createdByName: string | null;
+  createdAt: string;
+};
+
+type FormValues = Omit<
+  Person,
+  "id" | "createdAt" | "invitedByName" | "createdByName" | "churchPosition"
+>;
+
+const emptyForm: FormValues = {
+  firstName: "",
+  lastName: "",
+  email: null,
+  phone: null,
+  status: "active",
+  memberGroup: null,
+  gender: null,
+  churchPositionId: null,
+  preferredName: null,
+  birthDate: null,
+  address: null,
+  emergencyContactName: null,
+  emergencyContactRelationship: null,
+  emergencyContactPhone: null,
+  staffNotes: null,
+  memberSinceYear: null,
+  savedDate: null,
+  baptismDate: null,
+  invitedByMemberId: null,
+};
+
+function fieldValue(value: string | null | number) {
+  return value ?? "";
+}
+
+export function MemberProfile({ id }: { id?: number }) {
+  const router = useRouter();
+  const isNew = id === undefined;
+  const [person, setPerson] = useState<Person | null>(null);
+  const [people, setPeople] = useState<Pick<Person, "id" | "firstName" | "lastName">[]>([]);
+  const [positionOptions, setPositionOptions] = useState<
+    { id: number; name: string; isActive: boolean }[]
+  >([]);
+  const [form, setForm] = useState<FormValues | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [addedConfirmation, setAddedConfirmation] = useState<{
+    id: number;
+    savedBy: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      try {
+        const [profileResponse, ministriesResponse] = await Promise.all([
+          id === undefined
+            ? Promise.resolve(null)
+            : fetch(`/api/members/${id}`, { cache: "no-store" }),
+          fetch("/api/ministries", { cache: "no-store" }),
+        ]);
+        const profileData = profileResponse ? await profileResponse.json() : null;
+        const ministriesData = await ministriesResponse.json();
+        if (profileResponse && !profileResponse.ok)
+          throw new Error(apiErrorMessage(profileData, "Could not load this profile."));
+        if (!ministriesResponse.ok)
+          throw new Error(
+            apiErrorMessage(ministriesData, "Could not load member and position lists."),
+          );
+        if (!active) return;
+        setPeople(ministriesData.members.filter((item: { id: number }) => item.id !== id));
+        setPositionOptions(ministriesData.positions);
+        if (profileData) {
+          const loaded: Person = profileData.member;
+          setPerson(loaded);
+          setForm({
+            firstName: loaded.firstName,
+            lastName: loaded.lastName,
+            email: loaded.email,
+            phone: loaded.phone,
+            status: loaded.status,
+            memberGroup: loaded.memberGroup,
+            gender: loaded.gender,
+            churchPositionId: loaded.churchPositionId,
+            preferredName: loaded.preferredName,
+            birthDate: loaded.birthDate,
+            address: loaded.address,
+            emergencyContactName: loaded.emergencyContactName,
+            emergencyContactRelationship: loaded.emergencyContactRelationship,
+            emergencyContactPhone: loaded.emergencyContactPhone,
+            staffNotes: loaded.staffNotes,
+            memberSinceYear: loaded.memberSinceYear,
+            savedDate: loaded.savedDate,
+            baptismDate: loaded.baptismDate,
+            invitedByMemberId: loaded.invitedByMemberId,
+          });
+        } else {
+          setPerson(null);
+          setForm(emptyForm);
+        }
+      } catch (cause) {
+        if (active)
+          setError(cause instanceof Error ? cause.message : "Could not load this profile.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 3500);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  function setField<K extends keyof FormValues>(key: K, value: FormValues[K]) {
+    setForm((current) => (current ? { ...current, [key]: value } : current));
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(isNew ? "/api/members" : `/api/members/${id}`, {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not save this profile."));
+      }
+      if (isNew) {
+        setAddedConfirmation({ id: data.member.id, savedBy: data.member.createdByName ?? null });
+        return;
+      }
+      setPerson(data.member);
+      setNotice("Changes saved successfully.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save this profile.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const inputClass =
+    "w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-700";
+  const labelClass = "mb-1.5 block text-sm font-medium text-stone-700";
+
+  return (
+    <main className="min-h-screen bg-[#faf9f6] text-stone-900">
+      <FeedbackToast message={error} kind="error" onDismiss={() => setError("")} />
+      <FeedbackToast message={notice} kind="success" onDismiss={() => setNotice("")} />
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 sm:px-10">
+          <Link className="flex items-center gap-3" href="/dashboard">
+            <BrandLogo />
+            <span>
+              <span className="block text-sm font-semibold">MBC Management</span>
+              <span className="block text-xs text-stone-500">Member directory</span>
+            </span>
+          </Link>
+          <LogoutButton />
+        </div>
+      </header>
+      <div className="mx-auto max-w-5xl px-6 py-8 sm:px-10 sm:py-10">
+        <Link href="/members" className="text-sm text-emerald-800 hover:underline">
+          â† Back to Members
+        </Link>
+        {loading ? (
+          <p className="py-16 text-center text-sm text-stone-500">Loading profileâ€¦</p>
+        ) : (!isNew && !person) || !form ? (
+          <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-sm text-stone-700">
+            {error || "This person could not be found."}
+          </p>
+        ) : (
+          <>
+            <div className="mt-7 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800">
+                  {isNew ? "New member" : "Member profile"}
+                </p>
+                <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+                  {isNew ? "Add a member" : `${person?.firstName} ${person?.lastName}`}
+                </h1>
+                <p className="mt-2 text-sm text-stone-500">
+                  {person
+                    ? "Update details and select Save changes below."
+                    : "Add their name first; other details are optional and can be completed later."}
+                </p>
+              </div>
+              <label className="w-full sm:w-48">
+                <span className={labelClass}>Status</span>
+                <select
+                  className={inputClass}
+                  value={form.status}
+                  onChange={(e) => setField("status", e.target.value as MemberStatus)}
+                >
+                  {MEMBER_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status[0].toUpperCase() + status.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <form onSubmit={saveProfile} className="mt-7 space-y-6">
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-lg font-semibold">Contact and personal details</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Basic and optional details for staff follow-up.
+                </p>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <label>
+                    <span className={labelClass}>First name *</span>
+                    <input
+                      required
+                      className={inputClass}
+                      value={form.firstName}
+                      onChange={(e) => setField("firstName", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Last name *</span>
+                    <input
+                      required
+                      className={inputClass}
+                      value={form.lastName}
+                      onChange={(e) => setField("lastName", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Preferred name/nickname</span>
+                    <input
+                      className={inputClass}
+                      value={fieldValue(form.preferredName)}
+                      onChange={(e) => setField("preferredName", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Birthday</span>
+                    <input
+                      className={inputClass}
+                      type="date"
+                      value={fieldValue(form.birthDate)}
+                      onChange={(e) => setField("birthDate", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Email address</span>
+                    <input
+                      className={inputClass}
+                      type="email"
+                      value={fieldValue(form.email)}
+                      onChange={(e) => setField("email", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Phone number</span>
+                    <input
+                      className={inputClass}
+                      type="tel"
+                      value={fieldValue(form.phone)}
+                      onChange={(e) => setField("phone", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Age group</span>
+                    <select
+                      className={inputClass}
+                      value={form.memberGroup ?? ""}
+                      onChange={(e) =>
+                        setField(
+                          "memberGroup",
+                          (e.target.value || null) as FormValues["memberGroup"],
+                        )
+                      }
+                    >
+                      <option value="">Not recorded</option>
+                      <option value="kids">Kids</option>
+                      <option value="youth">Youth</option>
+                      <option value="adult">Adult</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span className={labelClass}>Gender</span>
+                    <select
+                      className={inputClass}
+                      value={form.gender ?? ""}
+                      onChange={(e) =>
+                        setField("gender", (e.target.value || null) as FormValues["gender"])
+                      }
+                    >
+                      <option value="">Not recorded</option>
+                      <option value="female">Female</option>
+                      <option value="male">Male</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span className={labelClass}>Position</span>
+                    <SearchableSelect
+                      options={[
+                        { value: "", label: "Not recorded" },
+                        ...positionOptions
+                          .filter((item) => item.isActive || item.id === form.churchPositionId)
+                          .map((item) => ({ value: String(item.id), label: item.name })),
+                      ]}
+                      value={String(fieldValue(form.churchPositionId))}
+                      onChange={(value) =>
+                        setField("churchPositionId", value ? Number(value) : null)
+                      }
+                      placeholder="Search positions..."
+                    />
+                  </label>
+                  <label className="sm:col-span-2">
+                    <span className={labelClass}>Address</span>
+                    <textarea
+                      className={inputClass}
+                      rows={2}
+                      value={fieldValue(form.address)}
+                      onChange={(e) => setField("address", e.target.value)}
+                    />
+                  </label>
+                </div>
+              </section>
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-lg font-semibold">Emergency contact</h2>
+                <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                  <label>
+                    <span className={labelClass}>Contact name</span>
+                    <input
+                      className={inputClass}
+                      value={fieldValue(form.emergencyContactName)}
+                      onChange={(e) => setField("emergencyContactName", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Relationship</span>
+                    <input
+                      className={inputClass}
+                      value={fieldValue(form.emergencyContactRelationship)}
+                      onChange={(e) => setField("emergencyContactRelationship", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Phone number</span>
+                    <input
+                      className={inputClass}
+                      type="tel"
+                      value={fieldValue(form.emergencyContactPhone)}
+                      onChange={(e) => setField("emergencyContactPhone", e.target.value)}
+                    />
+                  </label>
+                </div>
+              </section>
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-lg font-semibold">Membership and follow-up</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Record their membership year, saved date, inviter, and baptism date.
+                </p>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <label>
+                    <span className={labelClass}>Member since (year)</span>
+                    <input
+                      className={inputClass}
+                      type="number"
+                      min={1901}
+                      max={new Date().getFullYear()}
+                      step={1}
+                      inputMode="numeric"
+                      placeholder="e.g. 2020"
+                      value={fieldValue(form.memberSinceYear)}
+                      onChange={(e) =>
+                        setField("memberSinceYear", e.target.value ? Number(e.target.value) : null)
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Invited by</span>
+                    <SearchableSelect
+                      options={[
+                        { value: "", label: "Not recorded" },
+                        ...people.map((item) => ({
+                          value: String(item.id),
+                          label: `${item.firstName} ${item.lastName}`,
+                        })),
+                      ]}
+                      value={String(fieldValue(form.invitedByMemberId))}
+                      onChange={(value) =>
+                        setField("invitedByMemberId", value ? Number(value) : null)
+                      }
+                      placeholder="Search members..."
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Date saved</span>
+                    <input
+                      className={inputClass}
+                      type="date"
+                      value={fieldValue(form.savedDate)}
+                      onChange={(e) => setField("savedDate", e.target.value || null)}
+                    />
+                  </label>
+                  <label>
+                    <span className={labelClass}>Date baptized</span>
+                    <input
+                      className={inputClass}
+                      type="date"
+                      value={fieldValue(form.baptismDate)}
+                      onChange={(e) => setField("baptismDate", e.target.value)}
+                    />
+                  </label>
+                  {person?.invitedByName && (
+                    <p className="text-xs text-stone-500 sm:col-span-2">
+                      Currently recorded as invited by {person.invitedByName}.
+                    </p>
+                  )}
+                </div>
+              </section>
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-lg font-semibold">Staff notes</h2>
+                <p className="mt-1 text-sm text-stone-500">Visible to admins and leaders.</p>
+                <textarea
+                  className={`${inputClass} mt-5`}
+                  rows={5}
+                  maxLength={5000}
+                  value={fieldValue(form.staffNotes)}
+                  onChange={(e) => setField("staffNotes", e.target.value)}
+                />
+              </section>
+              <div className="flex flex-col-reverse justify-between gap-3 border-t border-stone-200 pt-5 sm:flex-row sm:items-center">
+                <Link
+                  href="/members"
+                  className="text-center text-sm text-stone-600 hover:text-stone-900"
+                >
+                  Cancel and return to Members
+                </Link>
+                <button
+                  disabled={saving}
+                  className="rounded-xl bg-emerald-900 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {saving
+                    ? isNew
+                      ? "Adding memberâ€¦"
+                      : "Saving changesâ€¦"
+                    : isNew
+                      ? "Add member"
+                      : "Save changes"}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </div>
+      {addedConfirmation && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/40 p-4"
+          role="presentation"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="person-saved-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div
+              className="grid size-11 place-items-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-800"
+              aria-hidden="true"
+            >
+              âœ“
+            </div>
+            <h2 id="person-saved-title" className="mt-4 text-xl font-semibold">
+              Member saved successfully
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-stone-600">
+              {form?.firstName} {form?.lastName} has been added to Members.
+            </p>
+            <p className="mt-1 text-sm text-stone-600">
+              Added by{" "}
+              <span className="font-medium text-stone-900">
+                {addedConfirmation.savedBy ?? "Not recorded"}
+              </span>
+              .
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => router.push("/members")}
+                className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              >
+                Back to Members
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(`/members/${addedConfirmation.id}`)}
+                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                Review profile
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}

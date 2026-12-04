@@ -1,0 +1,111 @@
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { db } from "@/lib/db";
+import { requireSession } from "@/lib/server/session";
+import { findMember, isDuplicateEmail } from "@/lib/server/members";
+import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
+import { memberUpdateSchema } from "@/lib/validation/member";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+async function parseId(context: RouteContext): Promise<number | null> {
+  const { id } = await context.params;
+  if (!/^[1-9]\d*$/.test(id)) return null;
+  const numericId = Number(id);
+  return Number.isSafeInteger(numericId) ? numericId : null;
+}
+
+export async function GET(_request: Request, context: RouteContext) {
+  const auth = await requireSession(["admin", "leader"]);
+  if ("response" in auth) return auth.response;
+  const id = await parseId(context);
+  if (!id) return jsonError("not_found", 404);
+  try {
+    const member = await findMember(id);
+    return member ? jsonOk({ member }) : jsonError("not_found", 404);
+  } catch {
+    return jsonError("internal_error", 500);
+  }
+}
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const auth = await requireSession(["admin", "leader"]);
+  if ("response" in auth) return auth.response;
+  const id = await parseId(context);
+  if (!id) return jsonError("not_found", 404);
+  const parsed = await parseJson(request, memberUpdateSchema);
+  if (!parsed.success) return parsed.response;
+
+  const columnByField = {
+    firstName: "first_name",
+    lastName: "last_name",
+    email: "email",
+    phone: "phone",
+    status: "status",
+    memberGroup: "member_group",
+    gender: "gender",
+    churchPositionId: "church_position_id",
+    savedDate: "saved_date",
+    preferredName: "preferred_name",
+    birthDate: "birth_date",
+    address: "address",
+    emergencyContactName: "emergency_contact_name",
+    emergencyContactRelationship: "emergency_contact_relationship",
+    emergencyContactPhone: "emergency_contact_phone",
+    staffNotes: "staff_notes",
+    memberSinceYear: "member_since_date",
+    baptismDate: "baptism_date",
+    invitedByMemberId: "invited_by_member_id",
+  } as const;
+  const assignments: string[] = [];
+  const values: (string | number | null)[] = [];
+  for (const [field, column] of Object.entries(columnByField)) {
+    if (Object.hasOwn(parsed.data, field)) {
+      assignments.push(`${column} = ?`);
+      values.push(parsed.data[field as keyof typeof parsed.data] ?? null);
+    }
+  }
+
+  if (parsed.data.invitedByMemberId === id) {
+    return jsonError("invalid_inviter", 400);
+  }
+  if (parsed.data.invitedByMemberId) {
+    const [inviterRows] = await db.execute<(RowDataPacket & { id: number })[]>(
+      "SELECT id FROM members WHERE id = ? LIMIT 1",
+      [parsed.data.invitedByMemberId],
+    );
+    if (!inviterRows[0]) return jsonError("inviter_not_found", 400);
+  }
+  if (parsed.data.churchPositionId) {
+    const [rows] = await db.execute<(RowDataPacket & { id: number })[]>(
+      "SELECT id FROM church_positions WHERE id = ? AND is_active = 1 LIMIT 1",
+      [parsed.data.churchPositionId],
+    );
+    if (!rows[0]) return jsonError("position_not_found", 400);
+  }
+  try {
+    values.push(id);
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE members SET ${assignments.join(", ")} WHERE id = ?`,
+      values,
+    );
+    if (!result.affectedRows) return jsonError("not_found", 404);
+    const member = await findMember(id);
+    return member ? jsonOk({ member }) : jsonError("not_found", 404);
+  } catch (error) {
+    if (isDuplicateEmail(error)) return jsonError("email_already_exists", 409);
+    return jsonError("internal_error", 500);
+  }
+}
+
+export async function DELETE(_request: Request, context: RouteContext) {
+  const auth = await requireSession(["admin"]);
+  if ("response" in auth) return auth.response;
+  const id = await parseId(context);
+  if (!id) return jsonError("not_found", 404);
+  try {
+    const [result] = await db.execute<ResultSetHeader>("DELETE FROM members WHERE id = ?", [id]);
+    return result.affectedRows ? new Response(null, { status: 204 }) : jsonError("not_found", 404);
+  } catch {
+    return jsonError("internal_error", 500);
+  }
+}

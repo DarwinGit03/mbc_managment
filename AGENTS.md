@@ -15,3 +15,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Code formatting
+
+- Format TypeScript, TSX, JavaScript, and CSS with Prettier before completing code changes.
+- Use two spaces for indentation and keep statements, conditions, JSX, and object literals expanded for readability; avoid compressed one-line code.
+- Run `npm run format` to format source code and `npm run format:check` to check formatting.
+- Keep SQL migrations readable with one column or clause per line and consistent indentation.

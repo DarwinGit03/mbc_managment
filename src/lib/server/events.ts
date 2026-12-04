@@ -1,0 +1,51 @@
+import type { RowDataPacket } from "mysql2";
+import type { EventStatus } from "@/lib/domain";
+import { db } from "@/lib/db";
+import type { ChurchEvent } from "@/types/chms";
+
+export interface EventRow extends RowDataPacket {
+  id: number;
+  title: string;
+  description: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  location: string | null;
+  status: EventStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+const eventColumns = `id, title, description,
+  DATE_FORMAT(starts_at, '%Y-%m-%dT%H:%i:%s.000Z') AS starts_at,
+  IF(ends_at IS NULL, NULL, DATE_FORMAT(ends_at, '%Y-%m-%dT%H:%i:%s.000Z')) AS ends_at,
+  location, status,
+  DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS created_at,
+  DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.000Z') AS updated_at`;
+
+export function toEvent(row: EventRow): ChurchEvent {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    startsAt: new Date(row.starts_at),
+    endsAt: row.ends_at ? new Date(row.ends_at) : null,
+    location: row.location,
+    status: row.status,
+    createdAt: new Date(row.created_at),
+    updatedAt: new Date(row.updated_at),
+  };
+}
+
+export async function findEvent(id: number): Promise<ChurchEvent | null> {
+  const [rows] = await db.execute<EventRow[]>(
+    `SELECT ${eventColumns} FROM events WHERE id = ? LIMIT 1`,
+    [id],
+  );
+  return rows[0] ? toEvent(rows[0]) : null;
+}
+
+export function toSqlDateTime(value: string): string {
+  return new Date(value).toISOString().slice(0, 23).replace("T", " ");
+}
+
+export { eventColumns };
