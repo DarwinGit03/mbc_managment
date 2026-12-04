@@ -1,36 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MBC Church Management System
 
-## Getting Started
+Next.js App Router application for church member, event, and invitation management.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node.js 22.13 or newer (the project pins the Node 22 line in `.nvmrc`). Start the XAMPP MySQL/MariaDB service, then create the local database:
+
+```sql
+CREATE DATABASE chms_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Copy `.env.example` to `.env.local` and set the connection values for your XAMPP instance. This XAMPP installation uses port `3307`; other installations may use `3306`. Keep `.env.local` out of version control.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Install dependencies and run the app:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Visit `http://localhost:3000/api/health`. A healthy response is `{"status":"ok","database":"connected"}`. Connection details are intentionally omitted from error responses.
 
-To learn more about Next.js, take a look at the following resources:
+## Phase 0 foundation
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `src/lib/domain.ts` is the shared source for roles and member, event, and invite statuses and lifecycle transitions.
+- `src/types/chms.ts` contains the shared domain record types.
+- `src/lib/db.ts` creates one bounded MySQL pool and reuses it through development hot reloads.
+- `src/app/api/health/route.ts` checks the configured database with a lightweight query.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The pool is shared because each hot reload or request should reuse a small set of MySQL connections instead of opening a new pool and exhausting the server. Status values are centralized so SQL/API/UI code can share the same vocabulary as later phases are added.
 
-## Deploy on Vercel
+## API validation and error messages
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Define request body rules with a Zod schema in `src/lib/validation/` and pass it to `parseJson()` from `src/lib/server/http.ts`. This shared handler returns the stable `error` code for programmatic handling, a readable `message`, and `details` containing the field name and actionable explanation. For query-string schemas, use `jsonValidationError(parsed.error, "invalid_query")` so query and body validation share the same message style. For manual validation failures, include field-specific `details` in `jsonError()` when possible.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+In client components, use `apiErrorMessage(responseData, fallback)` from `src/lib/client/api-error.ts` when handling a failed API response. It shows field details first, then the server message, then a safe message for known error codes. Do not display `responseData.error` directly; it is a stable code such as `invalid_request`, not user-facing copy. Keep authentication failures generic so the UI does not reveal whether an email or username exists.
+
+## Branding and appearance
+
+The shared church logo is stored at `public/mbc-logo.jpg` and rendered with `BrandLogo`. The main theme colors are defined in `src/app/globals.css`, using the logo's navy blue with yellow as a restrained accent. `ThemeProvider` offers app-wide Light and Dark appearance choices and saves the selection in browser storage.
+
+## Phase 1: authentication
+
+Run the schema in `database/phase1-auth.sql` using phpMyAdmin or the XAMPP MySQL console. This creates `users` and `sessions`; it does not create a default password. To create the first user interactively, run:
+
+```bash
+npm run user:create
+```
+
+The script asks for the email, username, display name, role, and password, hashes the password with bcrypt, and inserts it with a parameterized query. There is no public registration endpoint, so a visitor cannot promote themselves to admin.
+
+The API routes are `POST /api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Login accepts JSON shaped like `{ "identifier": "email or username", "password": "..." }`. Its opaque session token is sent only as an HttpOnly, SameSite=Lax cookie; the database stores only the SHA-256 hash of that token. `requireSession()` reads and validates the cookie on the server, and accepts an optional allowed-role list for protected routes. `GET /api/admin/health` is a small admin-only route to demonstrate that boundary (`401` without a session and `403` for a signed-in non-admin).
+
+## Phase 2: member directory
+
+Run `database/phase2-members.sql` against `chms_db` after Phase 1. It creates the `members` table with a unique optional email, indexed status/name fields, and timestamps. The protected `/members` page is available to admins and leaders; members cannot browse the full directory. `GET` and `POST /api/members` support listing and creating records, while `/api/members/[id]` supports reading and editing. Only admins can delete records. Search and status filters are applied with parameterized SQL, and request bodies are validated before writes.
+
+
+Open `http://localhost:3000/members` while signed in as an admin or leader to manage the directory.
+
+## People profile dates
+
+After the earlier database phases, run `database/phase6-member-profiles.sql`, then `database/phase7-people-dates.sql`, `database/phase8-editable-saved-date.sql`, `database/phase9-automatic-saved-date.sql`, `database/phase10-manual-saved-date.sql`, `database/phase11-api-rate-limits.sql`, and `database/phase12-member-created-by.sql`. Phase 7 removes the first-visit field and stores Ã¢â‚¬Å“Member sinceÃ¢â‚¬Â as a year. Phase 10 restores Ã¢â‚¬Å“Date savedÃ¢â‚¬Â as a manually selected date, using the same date picker as Ã¢â‚¬Å“Date baptizedÃ¢â‚¬Â; it is blank until staff selects a date.
+
+Phase 11 creates the shared MySQL storage used for API rate limits. Login is limited to 30 attempts per IP and 10 per account per 15-minute window; RSVP updates are limited to 20 per invitation token per 15 minutes; prayer submissions are limited to 30 per IP and 5 per signed-in account per 10 minutes. Requests over the limit receive HTTP 429 with a `Retry-After` header. The limiter stores only SHA-256 hashes of its keys.
+
+Phase 12 records the signed-in admin or leader who created each People record. The creator remains available in the database and is shown in the directory; the profile form does not display it. Older records remain Ã¢â‚¬Å“Not recordedÃ¢â‚¬Â because their creator was not captured previously.
+
+## Phase 3: event management
+
+Run `database/phase3-events.sql` against `chms_db` after the earlier phases. Admins and leaders can open `/events` to search, filter, create, and edit events. Admins can delete events. Event status changes follow `EVENT_STATUS_TRANSITIONS`; completed and cancelled events are terminal. Event times are accepted with an explicit timezone and stored using a UTC convention.
+
+## Phase 4: account roles and prayer support
+
+Run `database/phase4-roles-prayers.sql` against `chms_db`. In `/admin/users`, admins can create accounts and assign the `admin`, `leader`, or `member` role, change roles, and disable or re-enable accounts. The last active admin cannot be demoted or disabled. Leaders can manage member and event records but cannot manage account roles or delete those records. Members can view published church events. All signed-in roles can submit private prayer requests; members see only their own requests, and leaders and admins can read the prayer inbox. Only admins can change request status.
+
+## Phase 5: invitations for non-members
+
+Run `database/phase5-invitations.sql` against `chms_db`. Admins and leaders can record a guest name and optional email for an upcoming or ongoing event, then share a secure RSVP link that does not require a member account. The guest link allows the invitee to accept or decline; staff can record attendance. Only a SHA-256 hash of each link token is stored, and staff can generate a replacement link if needed. Status transitions use `INVITE_STATUS_TRANSITIONS`; only admins can remove invitation records. The app does not send email, so officials share the generated link themselves.
+
+## Phase 13: attendance and member follow-up
+
+Run `database/phase13-member-attendance.sql` after Phase 12. Admins and leaders can open `/attendance` to record Wednesday Prayer Meeting and both Sunday services from one weekly checklist. Each service can be selected or skipped independently; skipped services do not create sessions or count as absences. Only finalized sessions affect consecutive missed counts. For Sunday monitoring, attending either Sunday service counts as attended; a missed Sunday is counted only when both Sunday roll calls are finalized and the member is absent from both. Active members are included in new roll calls; historical records remain available if a person later becomes inactive. Tracking begins when Phase 13 is deployed and is not backfilled. The Attendance monitoring table has a Follow-up action for each member, with an append-only history showing the action, recording staff member, date, and optional next follow-up date. Member accounts cannot access attendance or staff follow-up APIs.
+
+Run `database/phase14-member-statuses.sql` after Phase 13 to use the member statuses Active, Inactive, Abroad, and Other. Existing Visitor records are moved to Other. New member records default to Active.
+
+## Staff dashboard and member demographics
+
+Run `database/phase15-member-demographics.sql` after Phase 14. Member profiles can then store an optional age group (Youth or Adult) and gender. The staff dashboard overview is opened from a button on `/dashboard`; it shows member counts by status and age group, the recorded gender breakdown, and active ministry count.
+
+## Linked accounts, usernames, and optional email delivery
+
+Run `database/phase16-linked-member-accounts.sql` after Phase 15. Admins create accounts by selecting a saved member; the profile supplies the person's name and email. Each member can have one linked account. A username is suggested from their name and can be used alongside an email address to sign in. Existing users receive a temporary `user_<id>` username during migration.
+
+Temporary credentials can be sent by SMTP when configured. Copy the SMTP settings in `.env.example` into `.env.local`, then fill them using your email provider's SMTP host, port, sender address, and app password. Keep these values only in `.env.local`; never commit them. If SMTP is not configured or an account has no email, the admin must give the temporary password privately. Restart the dev server after editing environment variables.
+
+## Ministries and church positions
+
+Run `database/phase17-ministries-and-positions.sql` after Phase 16. This creates searchable ministry and position catalogs and migrates existing position text into the catalog. Admins and leaders can add ministries and set a member as each ministry's head. Admins can remove ministries and activate or deactivate position titles. Member profiles can select a church position.
+
+Run `database/phase18-remove-member-ministry.sql` after Phase 17 to remove the old ministry assignment from `members`. This does not remove ministries or their designated leaders. The creator fields remain in the database; the member profile no longer displays the creator name.
+
+Run `database/phase19-ministry-members.sql` after Phase 18 to create ministry rosters. A member can belong to multiple ministries; roster membership is stored in `ministry_members` and can be edited from the Ministries workspace.
+
+Run `database/phase20-active-ministry-members.sql` after Phase 19 to remove any existing roster links to non-active members. Only active members can be added to a ministry roster; the Ministries workspace shows a View action for the roster and opens ministry and position management in dialogs.
+
+The Attendance workspace shows the active roster total and PM, WS, and GH present counts for the selected Monday-to-Sunday week. Changing its week date updates the dates and counts together.
