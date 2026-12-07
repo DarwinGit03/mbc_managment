@@ -56,7 +56,6 @@ The API routes are `POST /api/auth/login`, `POST /api/auth/logout`, and `GET /ap
 
 Run `database/phase2-members.sql` against `chms_db` after Phase 1. It creates the `members` table with a unique optional email, indexed status/name fields, and timestamps. The protected `/members` page is available to admins and leaders; members cannot browse the full directory. `GET` and `POST /api/members` support listing and creating records, while `/api/members/[id]` supports reading and editing. Only admins can delete records. Search and status filters are applied with parameterized SQL, and request bodies are validated before writes.
 
-
 Open `http://localhost:3000/members` while signed in as an admin or leader to manage the directory.
 
 ## People profile dates
@@ -106,3 +105,7 @@ Run `database/phase19-ministry-members.sql` after Phase 18 to create ministry ro
 Run `database/phase20-active-ministry-members.sql` after Phase 19 to remove any existing roster links to non-active members. Only active members can be added to a ministry roster; the Ministries workspace shows a View action for the roster and opens ministry and position management in dialogs.
 
 The Attendance workspace shows the active roster total and PM, WS, and GH present counts for the selected Monday-to-Sunday week. Changing its week date updates the dates and counts together.
+
+## Sunday School
+
+Run `database/phase21-sunday-school.sql` after Phase 20 to create Sunday School centers, student enrollments, and attendance records. Admins and leaders can open `/sunday-school` to view a selected month's Sundays as checklist columns and `/sunday-school/students` to enroll students, add centers, and manage the student list. The attendance page includes a center-by-week summary. Monitoring ranks active students by attendance rate using only Sundays with a saved checklist; unchecked students count absent after a checklist is saved. Future dates cannot be finalized. Member accounts cannot access the module or its APIs.

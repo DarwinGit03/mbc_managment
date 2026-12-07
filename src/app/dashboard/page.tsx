@@ -76,6 +76,13 @@ async function SignedInDashboard() {
       action: "Open attendance",
     },
     {
+      title: "Sunday School",
+      description: "Enroll students and record or monitor Sunday attendance.",
+      href: "/sunday-school",
+      roles: ["admin", "leader"],
+      action: "Open Sunday School",
+    },
+    {
       title: "Ministries",
       description: "Maintain ministry teams and their leaders.",
       href: "/ministries",

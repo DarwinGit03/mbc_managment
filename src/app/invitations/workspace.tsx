@@ -14,6 +14,7 @@ import { LogoutButton } from "@/app/dashboard/logout-button";
 import { Pagination, TABLE_PAGE_SIZE } from "../components/pagination";
 import { FeedbackToast, useConfirmDialog } from "../components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
+import { uppercaseText, emailValidationMessage } from "@/lib/text-format";
 
 type EventOption = { id: number; title: string; startsAt: string; status: EventStatus };
 type Invitation = {
@@ -38,6 +39,7 @@ export function InvitationsWorkspace({ displayName, role }: { displayName: strin
   const [eventId, setEventId] = useState("");
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
+  const [guestEmailError, setGuestEmailError] = useState("");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -92,6 +94,11 @@ export function InvitationsWorkspace({ displayName, role }: { displayName: strin
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const invalidEmail = emailValidationMessage(guestEmail);
+    if (invalidEmail) {
+      setGuestEmailError(invalidEmail);
+      return;
+    }
     setSaving(true);
     setError("");
     setNotice("");
@@ -369,7 +376,8 @@ export function InvitationsWorkspace({ displayName, role }: { displayName: strin
                   required
                   maxLength={160}
                   value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
+                  onChange={(e) => setGuestName(uppercaseText(e.target.value))}
+                  onBlur={(e) => setGuestName(uppercaseText(e.target.value))}
                   className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
                 />
               </label>
@@ -380,9 +388,23 @@ export function InvitationsWorkspace({ displayName, role }: { displayName: strin
                 <input
                   type="email"
                   value={guestEmail}
-                  onChange={(e) => setGuestEmail(e.target.value)}
+                  aria-invalid={Boolean(guestEmailError)}
+                  aria-describedby={guestEmailError ? "guest-email-error" : undefined}
+                  onChange={(e) => {
+                    setGuestEmail(e.target.value);
+                    setGuestEmailError(emailValidationMessage(e.target.value));
+                  }}
                   className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
                 />
+                {guestEmailError && (
+                  <span
+                    className="mt-1 block text-xs text-red-700"
+                    id="guest-email-error"
+                    role="alert"
+                  >
+                    {guestEmailError}
+                  </span>
+                )}
               </label>
               <p className="rounded-xl bg-stone-50 p-3 text-xs leading-5 text-stone-500">
                 A private RSVP link is generated for the guest. The app does not email it

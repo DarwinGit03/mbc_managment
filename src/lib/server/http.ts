@@ -49,6 +49,15 @@ const ERROR_MESSAGES: Record<string, string> = {
   rsvp_already_final: "Your RSVP has already been recorded.",
   invitation_not_found: "This invitation link is invalid or has been removed.",
   last_active_admin: "At least one active admin account must remain enabled.",
+  sunday_school_center_not_found: "Choose an active Sunday School center from the list.",
+  sunday_school_center_exists: "A center with that name already exists.",
+  invalid_month: "Choose a valid month to view Sunday School attendance.",
+  invalid_sunday_school_date: "Choose a Sunday date for the attendance checklist.",
+  future_sunday_school_date: "Attendance can only be recorded for today or an earlier Sunday.",
+  inactive_or_unknown_student:
+    "One or more selected students are inactive or could not be found. Refresh the list and try again.",
+  sunday_school_student_not_found:
+    "The selected student could not be found. Refresh the list and try again.",
 };
 
 function fieldLabel(field: string): string {

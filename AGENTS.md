@@ -22,3 +22,4 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Use two spaces for indentation and keep statements, conditions, JSX, and object literals expanded for readability; avoid compressed one-line code.
 - Run `npm run format` to format source code and `npm run format:check` to check formatting.
 - Keep SQL migrations readable with one column or clause per line and consistent indentation.
+- Automatically convert letter-based form input to uppercase while typing across the app. Preserve case for emails, usernames, passwords, IDs, and search fields unless a feature explicitly requires different behavior.

@@ -8,6 +8,7 @@ import { MEMBER_STATUSES, type MemberStatus } from "@/lib/domain";
 import { SearchableSelect } from "@/app/components/searchable-select";
 import { FeedbackToast } from "@/app/components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
+import { emailValidationMessage, phoneValidationMessage, uppercaseText } from "@/lib/text-format";
 import { LogoutButton } from "../../dashboard/logout-button";
 
 type Person = {
@@ -81,6 +82,9 @@ export function MemberProfile({ id }: { id?: number }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
+  const [emergencyPhoneError, setEmergencyPhoneError] = useState("");
   const [addedConfirmation, setAddedConfirmation] = useState<{
     id: number;
     savedBy: string | null;
@@ -162,6 +166,21 @@ export function MemberProfile({ id }: { id?: number }) {
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form) return;
+    const invalidEmail = emailValidationMessage(form.email ?? "");
+    if (invalidEmail) {
+      setEmailError(invalidEmail);
+      return;
+    }
+    const invalidPhone = phoneValidationMessage(form.phone ?? "");
+    if (invalidPhone) {
+      setPhoneError(invalidPhone);
+      return;
+    }
+    const invalidEmergencyPhone = phoneValidationMessage(form.emergencyContactPhone ?? "");
+    if (invalidEmergencyPhone) {
+      setEmergencyPhoneError(invalidEmergencyPhone);
+      return;
+    }
     setSaving(true);
     setError("");
     setNotice("");
@@ -262,7 +281,8 @@ export function MemberProfile({ id }: { id?: number }) {
                       required
                       className={inputClass}
                       value={form.firstName}
-                      onChange={(e) => setField("firstName", e.target.value)}
+                      onChange={(e) => setField("firstName", uppercaseText(e.target.value))}
+                      onBlur={(e) => setField("firstName", uppercaseText(e.target.value))}
                     />
                   </label>
                   <label>
@@ -271,7 +291,8 @@ export function MemberProfile({ id }: { id?: number }) {
                       required
                       className={inputClass}
                       value={form.lastName}
-                      onChange={(e) => setField("lastName", e.target.value)}
+                      onChange={(e) => setField("lastName", uppercaseText(e.target.value))}
+                      onBlur={(e) => setField("lastName", uppercaseText(e.target.value))}
                     />
                   </label>
                   <label>
@@ -279,7 +300,8 @@ export function MemberProfile({ id }: { id?: number }) {
                     <input
                       className={inputClass}
                       value={fieldValue(form.preferredName)}
-                      onChange={(e) => setField("preferredName", e.target.value)}
+                      onChange={(e) => setField("preferredName", uppercaseText(e.target.value))}
+                      onBlur={(e) => setField("preferredName", uppercaseText(e.target.value))}
                     />
                   </label>
                   <label>
@@ -297,17 +319,46 @@ export function MemberProfile({ id }: { id?: number }) {
                       className={inputClass}
                       type="email"
                       value={fieldValue(form.email)}
-                      onChange={(e) => setField("email", e.target.value)}
+                      aria-invalid={Boolean(emailError)}
+                      aria-describedby={emailError ? "member-email-error" : undefined}
+                      onChange={(e) => {
+                        setField("email", e.target.value);
+                        setEmailError(emailValidationMessage(e.target.value));
+                      }}
                     />
+                    {emailError && (
+                      <span
+                        className="mt-1 block text-xs font-normal text-red-700"
+                        id="member-email-error"
+                        role="alert"
+                      >
+                        {emailError}
+                      </span>
+                    )}
                   </label>
                   <label>
-                    <span className={labelClass}>Phone number</span>
+                    <span className={labelClass}>Contact number</span>
                     <input
                       className={inputClass}
                       type="tel"
+                      inputMode="numeric"
                       value={fieldValue(form.phone)}
-                      onChange={(e) => setField("phone", e.target.value)}
+                      aria-invalid={Boolean(phoneError)}
+                      aria-describedby={phoneError ? "member-phone-error" : undefined}
+                      onChange={(e) => {
+                        setField("phone", e.target.value);
+                        setPhoneError(phoneValidationMessage(e.target.value));
+                      }}
                     />
+                    {phoneError && (
+                      <span
+                        className="mt-1 block text-xs font-normal text-red-700"
+                        id="member-phone-error"
+                        role="alert"
+                      >
+                        {phoneError}
+                      </span>
+                    )}
                   </label>
                   <label>
                     <span className={labelClass}>Age group</span>
@@ -376,7 +427,12 @@ export function MemberProfile({ id }: { id?: number }) {
                     <input
                       className={inputClass}
                       value={fieldValue(form.emergencyContactName)}
-                      onChange={(e) => setField("emergencyContactName", e.target.value)}
+                      onChange={(e) =>
+                        setField("emergencyContactName", uppercaseText(e.target.value))
+                      }
+                      onBlur={(e) =>
+                        setField("emergencyContactName", uppercaseText(e.target.value))
+                      }
                     />
                   </label>
                   <label>
@@ -388,13 +444,28 @@ export function MemberProfile({ id }: { id?: number }) {
                     />
                   </label>
                   <label>
-                    <span className={labelClass}>Phone number</span>
+                    <span className={labelClass}>Contact number</span>
                     <input
                       className={inputClass}
                       type="tel"
+                      inputMode="numeric"
                       value={fieldValue(form.emergencyContactPhone)}
-                      onChange={(e) => setField("emergencyContactPhone", e.target.value)}
+                      aria-invalid={Boolean(emergencyPhoneError)}
+                      aria-describedby={emergencyPhoneError ? "emergency-phone-error" : undefined}
+                      onChange={(e) => {
+                        setField("emergencyContactPhone", e.target.value);
+                        setEmergencyPhoneError(phoneValidationMessage(e.target.value));
+                      }}
                     />
+                    {emergencyPhoneError && (
+                      <span
+                        className="mt-1 block text-xs font-normal text-red-700"
+                        id="emergency-phone-error"
+                        role="alert"
+                      >
+                        {emergencyPhoneError}
+                      </span>
+                    )}
                   </label>
                 </div>
               </section>
