@@ -1,75 +1,288 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { BrandLogo } from "@/app/components/brand-logo";
+import { PublicPrayerForm } from "@/app/components/public-prayer-form";
+import { PublicPrayerWall } from "@/app/components/public-prayer-wall";
+import {
+  churchDetails,
+  getPublicPrayerRequests,
+  getUpcomingPublicEvents,
+} from "@/lib/server/public-site";
+
+export const metadata: Metadata = {
+  title: `${churchDetails.name} | Welcome`,
+  description: churchDetails.about,
+};
 
 export default function Home() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-6 py-8 sm:px-10">
-      <header className="flex items-center justify-between border-b border-stone-200 pb-5">
-        <Link href="/" className="flex items-center gap-3" aria-label="MBC home">
-          <BrandLogo />
-          <span>
-            <span className="block text-sm font-semibold tracking-tight text-stone-900">
-              MBC Management
+    <main className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
+        <header className="flex items-center justify-between border-b border-[#d8e1ef] py-5">
+          <Link
+            href="/"
+            className="flex items-center gap-3"
+            aria-label={`${churchDetails.name} home`}
+          >
+            <BrandLogo />
+            <span>
+              <span className="block text-sm font-semibold tracking-tight">
+                {churchDetails.name}
+              </span>
+              <span className="block text-xs text-stone-500">MBC community</span>
             </span>
-            <span className="block text-xs text-stone-500">Church workspace</span>
-          </span>
-        </Link>
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-          Foundation ready
-        </span>
-      </header>
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-xl border border-[#cbd5e5] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--brand)] hover:bg-[#eef3fa]"
+          >
+            Staff sign in
+          </Link>
+        </header>
 
-      <section className="grid flex-1 content-center gap-12 py-16 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
-        <div>
-          <p className="mb-5 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800">
-            MBC · Church Management
-          </p>
-          <h1 className="max-w-2xl text-4xl font-semibold leading-tight tracking-tight text-stone-950 sm:text-6xl">
-            A calmer way to care for your church community.
-          </h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-stone-600 sm:text-lg">
-            Your member, event, and invitation workspace is taking shape. The secure sign-in
-            foundation is ready; member management is the next module we will build.
-          </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <Link
-              href="/login"
-              className="rounded-lg bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-800"
-            >
-              Sign in to your workspace
-            </Link>
-            <Link
-              href="/api/health"
-              className="rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
-            >
-              Check database connection
-            </Link>
+        <section className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--brand)]">
+              Welcome to {churchDetails.name}
+            </p>
+            <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
+              A place to worship, grow, and find community.
+            </h1>
+            <p className="mt-6 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
+              {churchDetails.about}
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a
+                href="#upcoming-events"
+                className="rounded-xl bg-[var(--brand-button)] px-5 py-3 text-sm font-semibold text-white hover:bg-[var(--brand-hover)]"
+              >
+                See upcoming events
+              </a>
+              <a
+                href="#prayer-support"
+                className="rounded-xl border border-[#cbd5e5] bg-white px-5 py-3 text-sm font-semibold text-[var(--brand)] hover:bg-[#eef3fa]"
+              >
+                Request prayer
+              </a>
+            </div>
           </div>
+
+          <aside className="rounded-3xl border border-[#d8e1ef] bg-white p-6 shadow-sm sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#27377f]">
+              You are welcome here
+            </p>
+            <h2 className="mt-3 text-2xl font-semibold">Come as you are.</h2>
+            <p className="mt-3 text-sm leading-6 text-stone-600">
+              Join us for a gathering, connect with the church, or send a private prayer request to
+              our care team.
+            </p>
+            <div className="mt-6 border-t border-stone-100 pt-5">
+              <p className="text-sm font-medium">Church information</p>
+              <ChurchContactDetails />
+            </div>
+          </aside>
+        </section>
+
+        <section id="upcoming-events" className="scroll-mt-8 py-10">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--brand)]">
+                Gather with us
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Upcoming events
+              </h2>
+            </div>
+            <p className="text-sm text-stone-500">
+              Only events shared publicly by the church appear here.
+            </p>
+          </div>
+          <Suspense
+            fallback={
+              <div className="mt-6 rounded-2xl border border-[#d8e1ef] bg-white p-6 text-sm text-stone-500">
+                Loading upcoming events...
+              </div>
+            }
+          >
+            <UpcomingEvents />
+          </Suspense>
+        </section>
+
+        <div className="py-10">
+          <PublicPrayerForm prayerTeam={churchDetails.prayerTeam} />
         </div>
 
-        <aside className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-          <p className="text-sm font-semibold text-stone-900">Core modules</p>
-          <ul className="mt-5 divide-y divide-stone-100">
-            {[
-              ["01", "Members", "Member records and care details"],
-              ["02", "Gatherings", "Events and lifecycle status"],
-              ["03", "Invitations", "RSVPs and attendance"],
-            ].map(([number, title, description]) => (
-              <li className="flex gap-4 py-4 first:pt-0 last:pb-0" key={number}>
-                <span className="pt-0.5 font-mono text-xs text-emerald-800">{number}</span>
-                <span>
-                  <span className="block text-sm font-medium text-stone-900">{title}</span>
-                  <span className="mt-1 block text-sm text-stone-500">{description}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </section>
+        <Suspense
+          fallback={
+            <div className="py-8 text-sm text-stone-500">Loading shared prayer requests...</div>
+          }
+        >
+          <PublicPrayerWallContent />
+        </Suspense>
 
-      <footer className="border-t border-stone-200 pt-5 text-xs text-stone-500">
-        Built for thoughtful care, clear records, and secure access.
-      </footer>
+        <footer className="grid gap-8 border-t border-[#d8e1ef] py-9 text-sm sm:grid-cols-2">
+          <div>
+            <p className="font-semibold">About {churchDetails.name}</p>
+            <p className="mt-2 max-w-xl leading-6 text-stone-600">{churchDetails.about}</p>
+          </div>
+          <div className="sm:text-right">
+            <p className="font-semibold">Contact</p>
+            <ChurchContactDetails alignRight />
+          </div>
+          <p className="border-t border-[#d8e1ef] pt-5 text-xs text-stone-500 sm:col-span-2">
+            © {new Date().getFullYear()} {churchDetails.name}
+          </p>
+        </footer>
+      </div>
     </main>
+  );
+}
+
+async function UpcomingEvents() {
+  const events = await getUpcomingPublicEvents();
+
+  if (events === null) {
+    return (
+      <p className="mt-6 rounded-2xl border border-[#d8e1ef] bg-white p-6 text-sm text-stone-600">
+        Upcoming events are temporarily unavailable. Please check back later.
+      </p>
+    );
+  }
+
+  if (!events.length) {
+    return (
+      <p className="mt-6 rounded-2xl border border-[#d8e1ef] bg-white p-6 text-sm text-stone-600">
+        There are no upcoming public events right now. Please check back soon.
+      </p>
+    );
+  }
+
+  return (
+    <div
+      className="mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4"
+      aria-label="Upcoming public events"
+      tabIndex={0}
+    >
+      {events.map((event) => (
+        <article
+          key={event.id}
+          className="w-[min(86vw,22rem)] shrink-0 snap-start overflow-hidden rounded-2xl border border-[#d8e1ef] bg-white shadow-sm sm:w-80"
+        >
+          {event.imageUrl && (
+            <div className="bg-[#f5f7fb] p-3">
+              <Image
+                src={event.imageUrl}
+                alt={`${event.title} event poster`}
+                width={1280}
+                height={900}
+                sizes="(max-width: 640px) 86vw, 20rem"
+                className="mx-auto h-auto max-h-72 w-auto max-w-full object-contain"
+              />
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold text-[var(--brand)]">
+                <a
+                  href={event.imageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline"
+                >
+                  View full poster
+                </a>
+                <a href={event.imageUrl} download className="hover:underline">
+                  Download poster
+                </a>
+              </div>
+            </div>
+          )}
+          <div className="p-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">
+              {new Date(event.startsAt).toLocaleString("en-PH", {
+                timeZone: "Asia/Manila",
+                dateStyle: "long",
+                timeStyle: "short",
+              })}
+            </p>
+            <h3 className="mt-3 text-lg font-semibold">{event.title}</h3>
+            {event.location && <p className="mt-2 text-sm text-stone-500">{event.location}</p>}
+            {event.registrationUrl && (
+              <a
+                href={event.registrationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--brand-button)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--brand-hover)]"
+              >
+                Register for this event
+              </a>
+            )}
+            {event.description && (
+              <p className="mt-3 line-clamp-4 text-sm leading-6 text-stone-600">
+                {event.description}
+              </p>
+            )}
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+async function PublicPrayerWallContent() {
+  const requests = await getPublicPrayerRequests();
+
+  if (requests === null || requests.length === 0) return null;
+  return <PublicPrayerWall requests={requests} />;
+}
+
+function ChurchContactDetails({ alignRight = false }: { alignRight?: boolean }) {
+  const className = alignRight ? "mt-2 space-y-1 text-stone-600" : "mt-3 space-y-1 text-stone-600";
+  const phoneLink = churchDetails.phone?.replace(/[^+\d]/g, "");
+  const hasContact =
+    churchDetails.location ||
+    churchDetails.contactPerson ||
+    churchDetails.phone ||
+    churchDetails.website ||
+    churchDetails.facebook;
+
+  return (
+    <div className={className}>
+      {churchDetails.location && <p>{churchDetails.location}</p>}
+      {churchDetails.contactPerson && <p>Contact: {churchDetails.contactPerson}</p>}
+      {churchDetails.phone && phoneLink && (
+        <p>
+          Phone:{" "}
+          <a className="text-[var(--brand)] hover:underline" href={`tel:${phoneLink}`}>
+            {churchDetails.phone}
+          </a>
+        </p>
+      )}
+      {churchDetails.website && (
+        <p>
+          Website:{" "}
+          <a
+            className="text-[var(--brand)] hover:underline"
+            href={churchDetails.website}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Visit website
+          </a>
+        </p>
+      )}
+      {churchDetails.facebook && (
+        <p>
+          Facebook:{" "}
+          <a
+            className="text-[var(--brand)] hover:underline"
+            href={churchDetails.facebook}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Church page
+          </a>
+        </p>
+      )}
+      {!hasContact && <p>Church contact details will be added soon.</p>}
+    </div>
   );
 }

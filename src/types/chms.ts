@@ -37,7 +37,10 @@ export interface ChurchEvent {
   startsAt: Date;
   endsAt: Date | null;
   location: string | null;
+  registrationUrl: string | null;
   status: EventStatus;
+  isPublic: boolean;
+  imageUrl: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

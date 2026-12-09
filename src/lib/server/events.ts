@@ -10,7 +10,10 @@ export interface EventRow extends RowDataPacket {
   starts_at: string;
   ends_at: string | null;
   location: string | null;
+  registration_url: string | null;
   status: EventStatus;
+  is_public: number;
+  image_path: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -18,7 +21,7 @@ export interface EventRow extends RowDataPacket {
 const eventColumns = `id, title, description,
   DATE_FORMAT(starts_at, '%Y-%m-%dT%H:%i:%s.000Z') AS starts_at,
   IF(ends_at IS NULL, NULL, DATE_FORMAT(ends_at, '%Y-%m-%dT%H:%i:%s.000Z')) AS ends_at,
-  location, status,
+  location, registration_url, status, is_public, image_path,
   DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS created_at,
   DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s.000Z') AS updated_at`;
 
@@ -30,7 +33,10 @@ export function toEvent(row: EventRow): ChurchEvent {
     startsAt: new Date(row.starts_at),
     endsAt: row.ends_at ? new Date(row.ends_at) : null,
     location: row.location,
+    registrationUrl: row.registration_url,
     status: row.status,
+    isPublic: Boolean(row.is_public),
+    imageUrl: row.image_path,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -21,7 +22,10 @@ type EventItem = {
   startsAt: string;
   endsAt: string | null;
   location: string | null;
+  registrationUrl: string | null;
   status: EventStatus;
+  isPublic: boolean;
+  imageUrl: string | null;
 };
 type EventForm = {
   title: string;
@@ -29,7 +33,9 @@ type EventForm = {
   startsAt: string;
   endsAt: string;
   location: string;
+  registrationUrl: string;
   status: EventStatus;
+  isPublic: boolean;
 };
 const blank: EventForm = {
   title: "",
@@ -37,7 +43,9 @@ const blank: EventForm = {
   startsAt: "",
   endsAt: "",
   location: "",
+  registrationUrl: "",
   status: "draft",
+  isPublic: false,
 };
 const badge: Record<EventStatus, string> = {
   draft: "bg-stone-100 text-stone-700",
@@ -71,6 +79,8 @@ export function EventsWorkspace({
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EventItem | null>(null);
   const [form, setForm] = useState<EventForm>(blank);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
   const [saving, setSaving] = useState(false);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(events.length / TABLE_PAGE_SIZE)));
   const pageEvents = events.slice(
@@ -104,6 +114,8 @@ export function EventsWorkspace({
 
   function openForm(event?: EventItem) {
     setEditing(event ?? null);
+    setImageFile(null);
+    setRemoveImage(false);
     setError("");
     setFormOpen(true);
     setForm(
@@ -114,7 +126,9 @@ export function EventsWorkspace({
             startsAt: localInput(event.startsAt),
             endsAt: event.endsAt ? localInput(event.endsAt) : "",
             location: event.location ?? "",
+            registrationUrl: event.registrationUrl ?? "",
             status: event.status,
+            isPublic: event.isPublic,
           }
         : blank,
     );
@@ -137,9 +151,32 @@ export function EventsWorkspace({
       });
       const data = await response.json();
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not save event."));
+      let imageMessage = "";
+      const savedEventId = editing?.id ?? data.event.id;
+      if (imageFile) {
+        const imageData = new FormData();
+        imageData.set("image", imageFile);
+        const imageResponse = await fetch(`/api/events/${savedEventId}/image`, {
+          method: "POST",
+          body: imageData,
+        });
+        const imageResult = await imageResponse.json();
+        if (!imageResponse.ok) {
+          imageMessage = ` Event saved, but the poster could not be uploaded: ${apiErrorMessage(imageResult, "Upload failed.")}`;
+        }
+      } else if (removeImage && editing?.imageUrl) {
+        const imageResponse = await fetch(`/api/events/${savedEventId}/image`, {
+          method: "DELETE",
+        });
+        if (!imageResponse.ok) imageMessage = " Event saved, but the poster could not be removed.";
+      }
       setFormOpen(false);
       setEditing(null);
-      setNotice(editing ? "Event updated successfully." : "Event created successfully.");
+      setImageFile(null);
+      setRemoveImage(false);
+      setNotice(
+        `${editing ? "Event updated successfully." : "Event created successfully."}${imageMessage}`,
+      );
       await loadEvents();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save event.");
@@ -264,6 +301,31 @@ export function EventsWorkspace({
             ) : (
               pageEvents.map((event) => (
                 <article key={event.id} className="rounded-xl border border-stone-200 p-5">
+                  {event.imageUrl && (
+                    <div className="mb-4 rounded-lg bg-stone-50 p-2">
+                      <Image
+                        src={event.imageUrl}
+                        alt={`${event.title} event poster`}
+                        width={1280}
+                        height={900}
+                        sizes="(max-width: 768px) 100vw, 50vw"
+                        className="mx-auto h-auto max-h-80 w-auto max-w-full object-contain"
+                      />
+                      <div className="mt-2 flex flex-wrap gap-4 text-sm font-medium text-emerald-800">
+                        <a
+                          href={event.imageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:underline"
+                        >
+                          View full poster
+                        </a>
+                        <a href={event.imageUrl} download className="hover:underline">
+                          Download poster
+                        </a>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="font-semibold">{event.title}</h2>
@@ -288,6 +350,16 @@ export function EventsWorkspace({
                   </div>
                   {event.location && (
                     <p className="mt-3 text-sm text-emerald-800">⌖ {event.location}</p>
+                  )}
+                  {event.registrationUrl && (
+                    <a
+                      href={event.registrationUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-3 inline-flex rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                    >
+                      Register for this event
+                    </a>
                   )}
                   {event.description && (
                     <p className="mt-3 line-clamp-2 text-sm leading-6 text-stone-500">
@@ -391,6 +463,20 @@ export function EventsWorkspace({
                 />
               </label>
               <label className="block">
+                <span className="mb-1.5 block text-sm font-medium">Registration link</span>
+                <input
+                  type="url"
+                  maxLength={2048}
+                  value={form.registrationUrl}
+                  onChange={(event) => setForm({ ...form, registrationUrl: event.target.value })}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                />
+                <span className="mt-1 block text-xs text-stone-500">
+                  Optional. Visitors can open this link from the public event card.
+                </span>
+              </label>
+              <label className="block">
                 <span className="mb-1.5 block text-sm font-medium">Description</span>
                 <textarea
                   rows={3}
@@ -399,6 +485,45 @@ export function EventsWorkspace({
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                   className="w-full resize-y rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
                 />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium">Event poster (optional)</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => {
+                    setImageFile(event.target.files?.[0] ?? null);
+                    setRemoveImage(false);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#eef3fa] file:px-3 file:py-2"
+                />
+                <span className="mt-1 block text-xs text-stone-500">
+                  JPEG, PNG, or WebP; maximum 5 MB. The full poster is preserved and can be
+                  downloaded.
+                </span>
+                {editing?.imageUrl && !removeImage && !imageFile && (
+                  <div className="mt-3 flex items-center gap-3">
+                    <Image
+                      src={editing.imageUrl}
+                      alt="Current event poster"
+                      width={224}
+                      height={126}
+                      className="h-20 w-auto max-w-40 rounded-lg object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setRemoveImage(true)}
+                      className="text-sm font-medium text-red-700 hover:underline"
+                    >
+                      Remove poster
+                    </button>
+                  </div>
+                )}
+                {removeImage && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    Current poster will be removed when you save.
+                  </p>
+                )}
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium">Status</span>
@@ -416,6 +541,20 @@ export function EventsWorkspace({
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="flex items-start gap-3 rounded-xl border border-stone-200 p-3">
+                <input
+                  type="checkbox"
+                  checked={form.isPublic}
+                  onChange={(e) => setForm({ ...form, isPublic: e.target.checked })}
+                  className="mt-1 size-4 accent-[#27377f]"
+                />
+                <span>
+                  <span className="block text-sm font-medium">Show on public homepage</span>
+                  <span className="mt-1 block text-xs text-stone-500">
+                    Visitors can see the event title, date, description, and location.
+                  </span>
+                </span>
               </label>
               <div className="flex justify-end gap-3 pt-2">
                 <button

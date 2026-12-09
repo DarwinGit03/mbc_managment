@@ -38,14 +38,17 @@ export async function POST(request: Request) {
   const event = parsed.data;
   try {
     const [result] = await db.execute<ResultSetHeader>(
-      `INSERT INTO events (title, description, starts_at, ends_at, location, status) VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO events (title, description, starts_at, ends_at, location, registration_url, status, is_public, image_path)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       [
         event.title,
         event.description ?? null,
         toSqlDateTime(event.startsAt),
         event.endsAt ? toSqlDateTime(event.endsAt) : null,
         event.location ?? null,
+        event.registrationUrl ?? null,
         event.status,
+        event.isPublic ? 1 : 0,
       ],
     );
     const created = await db.execute<EventRow[]>(

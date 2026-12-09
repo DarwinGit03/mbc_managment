@@ -58,6 +58,33 @@ const ERROR_MESSAGES: Record<string, string> = {
     "One or more selected students are inactive or could not be found. Refresh the list and try again.",
   sunday_school_student_not_found:
     "The selected student could not be found. Refresh the list and try again.",
+  invite_file_required: "Choose an Excel or CSV file to upload.",
+  invite_file_size: "The file is empty or larger than the 5 MB upload limit.",
+  invite_file_type: "Upload an Excel workbook (.xlsx or .xls) or CSV file.",
+  invite_file_empty: "The selected file does not contain any registration rows.",
+  invite_file_unreadable: "The file could not be read. Check the workbook and try again.",
+  invite_name_header_missing: "The first row must include a First name column.",
+  invite_email_already_registered:
+    "One or more email addresses are already in the invite registration list.",
+  invite_gathering_not_found: "Choose an available gathering and try again.",
+  invite_registration_not_found: "The invitee record could not be found. Refresh and try again.",
+  invite_already_member: "This invitee is already linked to a member record.",
+  invite_surname_required_for_member:
+    "Add the person’s surname before creating their member record.",
+  invite_email_member_exists:
+    "A member already uses this email address. Check the Members list before creating another record.",
+  invite_already_uploaded:
+    "This invitee already has an invitation record for the selected gathering and date.",
+  invite_merge_target_invalid: "Choose a different invitee to merge this duplicate into.",
+  invite_merge_target_not_found: "The selected invitee could not be found. Refresh and try again.",
+  invite_merge_members_conflict:
+    "These invitee records are linked to different member records, so they cannot be merged.",
+  invite_duplicate_name_requires_merge:
+    "Another invitee already has this name. Select that record in the merge field to combine the histories.",
+  public_prayer_unavailable:
+    "Prayer requests are temporarily unavailable. Please contact the church directly.",
+  prayer_comment_not_found:
+    "This comment is no longer waiting for approval. Refresh the review list and try again.",
 };
 
 function fieldLabel(field: string): string {
@@ -68,6 +95,7 @@ function fieldLabel(field: string): string {
     password: "Password",
     firstName: "First name",
     lastName: "Last name",
+    surname: "Surname",
     memberId: "Member",
     memberIds: "Members",
     guestName: "Guest name",
@@ -79,6 +107,10 @@ function fieldLabel(field: string): string {
     serviceDate: "Service date",
     weekStart: "Week starting",
     status: "Status",
+    contactNumber: "Contact number",
+    contactPersonNumber: "Contact person contact number",
+    activityName: "Activity",
+    eventId: "Gathering",
   };
   return (
     labels[field] ??

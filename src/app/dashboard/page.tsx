@@ -104,6 +104,13 @@ async function SignedInDashboard() {
       action: "Open invitations",
     },
     {
+      title: "Invite registration",
+      description: "Import invitee details from a Google Sheets or Excel template.",
+      href: "/invite-registrations",
+      roles: ["admin", "leader"],
+      action: "Open invite registration",
+    },
+    {
       title: "Prayer support",
       description:
         user.role === "member"

@@ -43,6 +43,16 @@ type FormValues = Omit<
   "id" | "createdAt" | "invitedByName" | "createdByName" | "churchPosition"
 >;
 
+type InviteHistoryItem = {
+  id: number;
+  activityType: "event_invitation" | "personal_follow_up";
+  activityName: string;
+  activityDate: string | null;
+  notes: string | null;
+  recordedBy: string;
+  recordedAt: string;
+};
+
 const emptyForm: FormValues = {
   firstName: "",
   lastName: "",
@@ -73,6 +83,7 @@ export function MemberProfile({ id }: { id?: number }) {
   const router = useRouter();
   const isNew = id === undefined;
   const [person, setPerson] = useState<Person | null>(null);
+  const [inviteHistory, setInviteHistory] = useState<InviteHistoryItem[]>([]);
   const [people, setPeople] = useState<Pick<Person, "id" | "firstName" | "lastName">[]>([]);
   const [positionOptions, setPositionOptions] = useState<
     { id: number; name: string; isActive: boolean }[]
@@ -115,6 +126,7 @@ export function MemberProfile({ id }: { id?: number }) {
         if (profileData) {
           const loaded: Person = profileData.member;
           setPerson(loaded);
+          setInviteHistory(profileData.inviteHistory ?? []);
           setForm({
             firstName: loaded.firstName,
             lastName: loaded.lastName,
@@ -138,6 +150,7 @@ export function MemberProfile({ id }: { id?: number }) {
           });
         } else {
           setPerson(null);
+          setInviteHistory([]);
           setForm(emptyForm);
         }
       } catch (cause) {
@@ -533,6 +546,57 @@ export function MemberProfile({ id }: { id?: number }) {
                   )}
                 </div>
               </section>
+              {!isNew && (
+                <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-semibold">Invite history</h2>
+                      <p className="mt-1 text-sm text-stone-500">
+                        Invitations and follow-ups recorded before this person became a member.
+                      </p>
+                    </div>
+                    <Link
+                      href="/invite-registrations"
+                      className="text-sm font-medium text-emerald-800 hover:underline"
+                    >
+                      Open invite registrations
+                    </Link>
+                  </div>
+                  {inviteHistory.length === 0 ? (
+                    <p className="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">
+                      No invite history is linked to this member yet.
+                    </p>
+                  ) : (
+                    <ol className="mt-5 space-y-3">
+                      {inviteHistory.map((item) => (
+                        <li key={item.id} className="rounded-xl border border-stone-200 px-4 py-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="font-medium">{item.activityName}</p>
+                              <p className="mt-1 text-xs text-stone-500">
+                                {item.activityType === "event_invitation"
+                                  ? "Gathering invitation"
+                                  : "Personal follow-up"}
+                                {item.activityDate
+                                  ? ` · ${new Date(`${item.activityDate}T00:00:00`).toLocaleDateString()}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <p className="text-xs text-stone-500">
+                              Recorded by {item.recordedBy} · {item.recordedAt}
+                            </p>
+                          </div>
+                          {item.notes && (
+                            <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
+                              {item.notes}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              )}
               <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
                 <h2 className="text-lg font-semibold">Staff notes</h2>
                 <p className="mt-1 text-sm text-stone-500">Visible to admins and leaders.</p>

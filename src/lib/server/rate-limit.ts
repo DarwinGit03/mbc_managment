@@ -14,8 +14,20 @@ function bucketHash(scope: string, identifier: string) {
 }
 
 function clientAddress(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";
+  const configuredHeader = process.env.TRUSTED_PROXY_IP_HEADER?.toLowerCase();
+  const headerName =
+    process.env.NODE_ENV !== "production"
+      ? configuredHeader || "x-forwarded-for"
+      : configuredHeader;
+
+  if (headerName !== "x-forwarded-for" && headerName !== "x-real-ip") {
+    return "unknown";
+  }
+
+  const rawAddress = request.headers.get(headerName)?.split(",")[0]?.trim();
+  if (!rawAddress || rawAddress.length > 64) return "unknown";
+
+  return rawAddress;
 }
 
 export async function enforceRateLimit({ scope, identifier, limit, windowMs }: RateLimit) {

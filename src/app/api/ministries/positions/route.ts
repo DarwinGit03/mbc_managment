@@ -5,6 +5,10 @@ import { requireSession } from "@/lib/server/session";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 
 const schema = z.object({ name: z.string().trim().min(2).max(120) });
+const updateSchema = z.object({
+  id: z.number().int().positive(),
+  isActive: z.boolean(),
+});
 
 export async function POST(request: Request) {
   const auth = await requireSession(["admin", "leader"]);
@@ -35,23 +39,15 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireSession(["admin"]);
   if ("response" in auth) return auth.response;
-  const body = await request.json().catch(() => null);
-  if (
-    !body ||
-    typeof body.id !== "number" ||
-    !Number.isSafeInteger(body.id) ||
-    typeof body.isActive !== "boolean"
-  ) {
-    return jsonError("invalid_request", 400, [
-      { field: "id", message: "must be a valid position." },
-      { field: "isActive", message: "must be true or false." },
-    ]);
-  }
+  const parsed = await parseJson(request, updateSchema);
+  if (!parsed.success) return parsed.response;
+
   try {
-    await db.execute<ResultSetHeader>("UPDATE church_positions SET is_active = ? WHERE id = ?", [
-      body.isActive ? 1 : 0,
-      body.id,
-    ]);
+    const [result] = await db.execute<ResultSetHeader>(
+      "UPDATE church_positions SET is_active = ? WHERE id = ?",
+      [parsed.data.isActive ? 1 : 0, parsed.data.id],
+    );
+    if (!result.affectedRows) return jsonError("not_found", 404);
     return jsonOk({ saved: true });
   } catch {
     return jsonError("internal_error", 500);

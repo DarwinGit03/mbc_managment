@@ -40,6 +40,7 @@ export async function issueSession(userId: number): Promise<void> {
   cookieStore.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
@@ -57,6 +58,7 @@ export async function clearSession(): Promise<void> {
     cookieStore.set(SESSION_COOKIE, "", {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 0,
     });

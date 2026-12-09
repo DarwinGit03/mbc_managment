@@ -11,11 +11,28 @@ function createPool(): Pool {
     throw new Error("DB_NAME is required to connect to the ChMS database.");
   }
 
+  const user = process.env.DB_USER ?? (process.env.NODE_ENV === "production" ? "" : "root");
+  const password = process.env.DB_PASSWORD ?? "";
+  const port = Number(process.env.DB_PORT ?? 3306);
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("DB_PORT must be a valid TCP port number.");
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    if (!user || !password) {
+      throw new Error("DB_USER and DB_PASSWORD must be configured in production.");
+    }
+    if (user.toLowerCase() === "root") {
+      throw new Error("Use a dedicated least-privilege database account in production.");
+    }
+  }
+
   return mysql.createPool({
     host: process.env.DB_HOST ?? "127.0.0.1",
-    port: Number(process.env.DB_PORT ?? 3306),
-    user: process.env.DB_USER ?? "root",
-    password: process.env.DB_PASSWORD ?? "",
+    port,
+    user,
+    password,
     database,
     waitForConnections: true,
     connectionLimit: 10,

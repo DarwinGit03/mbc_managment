@@ -12,6 +12,8 @@ CREATE DATABASE chms_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 Copy `.env.example` to `.env.local` and set the connection values for your XAMPP instance. This XAMPP installation uses port `3307`; other installations may use `3306`. Keep `.env.local` out of version control.
 
+For production, use a dedicated MySQL account with only the permissions the app needs; production startup rejects the `root` account and missing database credentials. Serve the site over HTTPS so session cookies are marked `Secure`. If the app is behind a reverse proxy and you need IP-based rate limits, configure `TRUSTED_PROXY_IP_HEADER` only when that proxy removes client-provided copies and writes its own `x-forwarded-for` or `x-real-ip` value. Without a trusted proxy header, the limiter uses a shared fallback bucket rather than trusting spoofable client headers.
+
 Install dependencies and run the app:
 
 ```bash
@@ -50,7 +52,9 @@ npm run user:create
 
 The script asks for the email, username, display name, role, and password, hashes the password with bcrypt, and inserts it with a parameterized query. There is no public registration endpoint, so a visitor cannot promote themselves to admin.
 
-The API routes are `POST /api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Login accepts JSON shaped like `{ "identifier": "email or username", "password": "..." }`. Its opaque session token is sent only as an HttpOnly, SameSite=Lax cookie; the database stores only the SHA-256 hash of that token. `requireSession()` reads and validates the cookie on the server, and accepts an optional allowed-role list for protected routes. `GET /api/admin/health` is a small admin-only route to demonstrate that boundary (`401` without a session and `403` for a signed-in non-admin).
+The API routes are `POST /api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Login accepts JSON shaped like `{ "identifier": "email or username", "password": "..." }`. Its opaque session token is sent only as an HttpOnly, SameSite=Lax cookie (and Secure in production); the database stores only the SHA-256 hash of that token. `requireSession()` reads and validates the cookie on the server, and accepts an optional allowed-role list for protected routes. `GET /api/admin/health` is a small admin-only route to demonstrate that boundary (`401` without a session and `403` for a signed-in non-admin).
+
+The current API is a same-origin, cookie-authenticated API for this web app; it is not an external-app API contract. Do not enable wildcard CORS or share a staff session cookie with another app. For server-to-server integration, add a separately versioned API with revocable, hashed credentials, explicit scopes, and audit logging; keep browser clients behind their own backend so credentials are never embedded in client-side code.
 
 ## Phase 2: member directory
 
@@ -109,3 +113,7 @@ The Attendance workspace shows the active roster total and PM, WS, and GH presen
 ## Sunday School
 
 Run `database/phase21-sunday-school.sql` after Phase 20 to create Sunday School centers, student enrollments, and attendance records. Admins and leaders can open `/sunday-school` to view a selected month's Sundays as checklist columns and `/sunday-school/students` to enroll students, add centers, and manage the student list. The attendance page includes a center-by-week summary. Monitoring ranks active students by attendance rate using only Sundays with a saved checklist; unchecked students count absent after a checklist is saved. Future dates cannot be finalized. Member accounts cannot access the module or its APIs.
+
+## Public church homepage and visitor prayer requests
+
+Run `database/phase27-public-homepage-and-prayer.sql` after Phase 26, then run Phases 28 and 29 in order. The public homepage shows only upcoming events that staff explicitly mark with “Show on public homepage”; existing events remain private by default. Event posters accept JPEG, PNG, and WebP images up to 5 MB and are saved under `public/uploads/events`. Keep that folder writable by the app and include uploaded files in deployment backups. Events can include a validated HTTP/HTTPS registration link. Configure optional church details in `.env.local` using the `CHURCH_*` values in `.env.example`. Visitor prayer requests are rate-limited, include a bot honeypot, and are private by default. Public requests are displayed on the homepage immediately after submission; names are never shown in the public feed. Private requests appear in the signed-in staff prayer inbox. Visitors can leave their name blank; public member search is intentionally not available. In production, configure the trusted proxy IP header before enabling the public prayer form.

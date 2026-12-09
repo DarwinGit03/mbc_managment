@@ -35,6 +35,19 @@ const ERROR_MESSAGES: Record<string, string> = {
   rsvp_already_final: "Your RSVP has already been recorded.",
   invitation_not_found: "This invitation link is invalid or has been removed.",
   last_active_admin: "At least one active admin account must remain enabled.",
+  invite_file_required: "Choose an Excel or CSV file to upload.",
+  invite_file_size: "The file is empty or larger than the 5 MB upload limit.",
+  invite_file_type: "Upload an Excel workbook (.xlsx or .xls) or CSV file.",
+  invite_file_empty: "The selected file does not contain any registration rows.",
+  invite_file_unreadable: "The file could not be read. Check the workbook and try again.",
+  invite_name_header_missing: "The first row must include a First name column.",
+  invite_email_already_registered:
+    "One or more email addresses are already in the invite registration list.",
+  invite_gathering_not_found: "Choose an available gathering and try again.",
+  invite_registration_not_found: "The invitee record could not be found. Refresh and try again.",
+  image_required: "Choose an event poster image to upload.",
+  image_too_large: "The event poster must be 5 MB or smaller.",
+  unsupported_image_type: "Choose a JPEG, PNG, or WebP image.",
 };
 
 function humanFieldName(field: string): string {
@@ -44,12 +57,17 @@ function humanFieldName(field: string): string {
     password: "Password",
     firstName: "First name",
     lastName: "Last name",
+    surname: "Surname",
     memberId: "Member",
     memberIds: "Members",
     guestName: "Guest name",
     guestEmail: "Guest email",
     serviceDate: "Service date",
     weekStart: "Week starting",
+    contactNumber: "Contact number",
+    contactPersonNumber: "Contact person contact number",
+    activityName: "Activity",
+    eventId: "Gathering",
   };
   return (
     labels[field] ??
