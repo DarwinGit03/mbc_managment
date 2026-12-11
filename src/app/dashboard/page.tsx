@@ -134,7 +134,7 @@ async function SignedInDashboard() {
   ];
   return (
     <main className="min-h-screen bg-[#faf9f6] text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <Link className="flex items-center gap-3" href="/">
             <BrandLogo />

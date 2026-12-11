@@ -4,6 +4,7 @@ import { requireSession } from "@/lib/server/session";
 import { findMember, isDuplicateEmail } from "@/lib/server/members";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { memberUpdateSchema } from "@/lib/validation/member";
+import { removeProfileImage } from "@/lib/server/profile-images";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -137,7 +138,14 @@ export async function DELETE(_request: Request, context: RouteContext) {
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);
   try {
+    const [images] = await db.execute<(RowDataPacket & { profile_image_key: string | null })[]>(
+      "SELECT profile_image_key FROM members WHERE id = ? LIMIT 1",
+      [id],
+    );
     const [result] = await db.execute<ResultSetHeader>("DELETE FROM members WHERE id = ?", [id]);
+    if (result.affectedRows) {
+      await removeProfileImage(images[0]?.profile_image_key ?? null).catch(() => undefined);
+    }
     return result.affectedRows ? new Response(null, { status: 204 }) : jsonError("not_found", 404);
   } catch {
     return jsonError("internal_error", 500);

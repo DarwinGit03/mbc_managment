@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { PhotoCaptureActions } from "@/app/components/photo-capture-actions";
+import { PhotoPreview } from "@/app/components/photo-preview";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
-import { uppercaseText, phoneValidationMessage } from "@/lib/text-format";
+import { uppercaseText } from "@/lib/text-format";
 import type { Role } from "@/lib/domain";
 
 type Center = { id: number; name: string };
@@ -19,6 +21,7 @@ type Student = {
   centerName: string;
   contactPerson: string;
   contactNumber: string;
+  profileImageUrl: string | null;
   isActive: boolean;
 };
 
@@ -27,6 +30,10 @@ const inputClass =
 
 function studentName(student: Student) {
   return `${student.firstName} ${student.lastName}`;
+}
+
+function normalizeCenterName(name: string) {
+  return uppercaseText(name).trim().replace(/\s+/g, " ");
 }
 
 function displayBirthday(birthday: string | null) {
@@ -57,11 +64,11 @@ export function SundaySchoolStudentsWorkspace({
   const [saving, setSaving] = useState(false);
   const [updatingStudent, setUpdatingStudent] = useState(false);
   const [deletingStudentId, setDeletingStudentId] = useState<number | null>(null);
+  const [uploadingPhotoId, setUploadingPhotoId] = useState<number | null>(null);
+  const [photoStudent, setPhotoStudent] = useState<Student | null>(null);
   const [addingCenter, setAddingCenter] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [contactNumberError, setContactNumberError] = useState("");
-  const [editContactNumberError, setEditContactNumberError] = useState("");
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
 
   const loadDirectory = useCallback(async () => {
@@ -104,12 +111,6 @@ export function SundaySchoolStudentsWorkspace({
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    const contactNumber = String(form.get("contactNumber") ?? "");
-    const contactError = phoneValidationMessage(contactNumber);
-    if (contactError) {
-      setContactNumberError(contactError);
-      return;
-    }
     setSaving(true);
     setError("");
     try {
@@ -142,7 +143,7 @@ export function SundaySchoolStudentsWorkspace({
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    const name = String(form.get("centerName") ?? "").trim();
+    const name = normalizeCenterName(String(form.get("centerName") ?? ""));
     if (name.length < 2) {
       setError("Enter a center name with at least 2 characters.");
       return;
@@ -151,7 +152,7 @@ export function SundaySchoolStudentsWorkspace({
       setError("Center names can contain up to 120 characters.");
       return;
     }
-    if (centers.some((center) => center.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    if (centers.some((center) => normalizeCenterName(center.name) === name)) {
       setError("A center with that name already exists. Choose a different name.");
       return;
     }
@@ -182,11 +183,6 @@ export function SundaySchoolStudentsWorkspace({
     event.preventDefault();
     if (!editingStudent) return;
     const form = new FormData(event.currentTarget);
-    const contactError = phoneValidationMessage(String(form.get("contactNumber") ?? ""));
-    if (contactError) {
-      setEditContactNumberError(contactError);
-      return;
-    }
     setUpdatingStudent(true);
     setError("");
     try {
@@ -243,11 +239,33 @@ export function SundaySchoolStudentsWorkspace({
     }
   }
 
+  async function uploadStudentPhoto(student: Student, file: File | undefined) {
+    if (!file) return;
+    setUploadingPhotoId(student.id);
+    setError("");
+    try {
+      const body = new FormData();
+      body.set("photo", file);
+      const response = await fetch(`/api/sunday-school/students/${student.id}/photo`, {
+        method: "POST",
+        body,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not upload student photo."));
+      setNotice(`Photo updated for ${studentName(student)}.`);
+      await loadDirectory();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not upload student photo.");
+    } finally {
+      setUploadingPhotoId(null);
+    }
+  }
+
   const activeCount = students.filter((student) => student.isActive).length;
 
   return (
     <main className="min-h-screen bg-[#faf9f6] text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <Link className="flex items-center gap-3" href="/dashboard">
             <BrandLogo />
@@ -405,24 +423,8 @@ export function SundaySchoolStudentsWorkspace({
                     className={`${inputClass} mt-1.5`}
                     name="contactNumber"
                     inputMode="numeric"
-                    aria-invalid={Boolean(contactNumberError)}
-                    aria-describedby={
-                      contactNumberError ? "enrollment-contact-number-error" : undefined
-                    }
-                    onChange={(event) =>
-                      setContactNumberError(phoneValidationMessage(event.target.value))
-                    }
                     type="tel"
                   />
-                  {contactNumberError && (
-                    <span
-                      className="mt-1 block text-xs font-normal text-red-700"
-                      id="enrollment-contact-number-error"
-                      role="alert"
-                    >
-                      {contactNumberError}
-                    </span>
-                  )}
                 </label>
               </div>
               <div className="mt-4 flex flex-col-reverse justify-between gap-3 sm:flex-row sm:items-center">
@@ -494,7 +496,34 @@ export function SundaySchoolStudentsWorkspace({
               <tbody className="divide-y divide-stone-100">
                 {visibleStudents.map((student) => (
                   <tr key={student.id}>
-                    <td className="px-4 py-3 font-medium">{studentName(student)}</td>
+                    <td className="px-4 py-3 font-medium">
+                      <div className="flex items-center gap-3">
+                        {student.profileImageUrl ? (
+                          <PhotoPreview
+                            alt={`${studentName(student)} profile photo`}
+                            size={40}
+                            src={student.profileImageUrl}
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="grid size-10 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-semibold text-stone-500"
+                          >
+                            {student.firstName.slice(0, 1)}
+                          </span>
+                        )}
+                        <div>
+                          <p>{studentName(student)}</p>
+                          <button
+                            className="mt-1 text-xs font-medium text-emerald-900 hover:underline"
+                            onClick={() => setPhotoStudent(student)}
+                            type="button"
+                          >
+                            Manage photo
+                          </button>
+                        </div>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-stone-600">
                       {displayBirthday(student.birthday)}
                     </td>
@@ -513,7 +542,6 @@ export function SundaySchoolStudentsWorkspace({
                         <button
                           className="font-medium text-emerald-900 hover:underline"
                           onClick={() => {
-                            setEditContactNumberError("");
                             setEditingStudent(student);
                           }}
                           type="button"
@@ -589,6 +617,30 @@ export function SundaySchoolStudentsWorkspace({
               >
                 Close
               </button>
+            </div>
+            <div className="mt-5 flex items-center gap-4 rounded-xl bg-stone-50 p-3">
+              {editingStudent.profileImageUrl ? (
+                <PhotoPreview
+                  alt={`${studentName(editingStudent)} profile photo`}
+                  size={80}
+                  src={editingStudent.profileImageUrl}
+                />
+              ) : (
+                <div
+                  aria-label="No profile photo"
+                  className="grid size-20 shrink-0 place-items-center rounded-full bg-white text-2xl font-semibold text-stone-500"
+                >
+                  {editingStudent.firstName.slice(0, 1)}
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-semibold">Profile photo</p>
+                <p className="mt-1 text-xs text-stone-500">
+                  {editingStudent.profileImageUrl
+                    ? "View only. Use Manage photo in the student list to replace it."
+                    : "No photo has been added. Use Manage photo in the student list to add one."}
+                </p>
+              </div>
             </div>
             <form className="mt-5" onSubmit={updateStudent}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -671,24 +723,8 @@ export function SundaySchoolStudentsWorkspace({
                     defaultValue={editingStudent.contactNumber}
                     name="contactNumber"
                     inputMode="numeric"
-                    aria-invalid={Boolean(editContactNumberError)}
-                    aria-describedby={
-                      editContactNumberError ? "edit-contact-number-error" : undefined
-                    }
-                    onChange={(event) =>
-                      setEditContactNumberError(phoneValidationMessage(event.target.value))
-                    }
                     type="tel"
                   />
-                  {editContactNumberError && (
-                    <span
-                      className="mt-1 block text-xs font-normal text-red-700"
-                      id="edit-contact-number-error"
-                      role="alert"
-                    >
-                      {editContactNumberError}
-                    </span>
-                  )}
                 </label>
                 <label className="text-sm font-medium sm:col-span-2">
                   Status
@@ -723,6 +759,61 @@ export function SundaySchoolStudentsWorkspace({
         </div>
       )}
 
+      {photoStudent && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/45 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && uploadingPhotoId === null) {
+              setPhotoStudent(null);
+            }
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="student-photo-title"
+            aria-modal="true"
+            className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:p-6"
+            role="dialog"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-semibold" id="student-photo-title">
+                  Student photo
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">{studentName(photoStudent)}</p>
+              </div>
+              <button
+                className="rounded-lg px-2 py-1 text-sm text-stone-500 hover:bg-stone-100"
+                disabled={uploadingPhotoId !== null}
+                onClick={() => setPhotoStudent(null)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <p className="mt-4 text-sm text-stone-600">
+              Upload an existing photo or take a new one with this device’s camera.
+            </p>
+            {photoStudent.profileImageUrl && (
+              <div className="mt-4 flex items-center gap-3 rounded-xl bg-stone-50 p-3">
+                <PhotoPreview
+                  alt={`${studentName(photoStudent)} profile photo`}
+                  size={64}
+                  src={photoStudent.profileImageUrl}
+                />
+                <p className="text-sm text-stone-600">Click the photo to view it larger.</p>
+              </div>
+            )}
+            <div className="mt-4">
+              <PhotoCaptureActions
+                uploading={uploadingPhotoId === photoStudent.id}
+                onUpload={(file) => uploadStudentPhoto(photoStudent, file)}
+              />
+            </div>
+          </section>
+        </div>
+      )}
+
       {showCenterForm && (
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-stone-950/45 p-4"
@@ -734,7 +825,7 @@ export function SundaySchoolStudentsWorkspace({
           <section
             aria-labelledby="new-center-title"
             aria-modal="true"
-            className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl"
             role="dialog"
           >
             <div className="flex items-start justify-between gap-4">
@@ -774,10 +865,35 @@ export function SundaySchoolStudentsWorkspace({
                   onBlur={(event) => {
                     event.currentTarget.value = uppercaseText(event.currentTarget.value);
                   }}
-                  placeholder="e.g. Maranatha Center"
+                  placeholder="e.g. MARANATHA CENTER"
                   required
                 />
               </label>
+              <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-stone-800">Existing centers</p>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-stone-600">
+                    {centers.length} total
+                  </span>
+                </div>
+                {centers.length ? (
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {centers.map((center) => (
+                      <li
+                        className="rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-700"
+                        key={center.id}
+                      >
+                        {center.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-stone-500">No centers have been added yet.</p>
+                )}
+                <p className="mt-2 text-xs text-stone-500">
+                  Center names are saved in uppercase. Existing names cannot be added again.
+                </p>
+              </div>
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-semibold text-stone-700"

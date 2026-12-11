@@ -9,6 +9,7 @@ export interface MemberRow extends RowDataPacket {
   last_name: string;
   email: string | null;
   phone: string | null;
+  profile_image_key?: string | null;
   status: MemberStatus;
   member_group: "youth" | "adult" | null;
   gender: "female" | "male" | "prefer_not_to_say" | null;
@@ -38,6 +39,7 @@ export function toMember(row: MemberRow): Member {
     lastName: row.last_name,
     email: row.email,
     phone: row.phone,
+    profileImageUrl: row.profile_image_key ? `/api/members/${row.id}/photo` : null,
     status: row.status,
     memberGroup: row.member_group ?? null,
     gender: row.gender ?? null,
@@ -63,7 +65,7 @@ export function toMember(row: MemberRow): Member {
 
 export async function findMember(id: number): Promise<Member | null> {
   const [rows] = await db.execute<MemberRow[]>(
-    `SELECT m.id, m.first_name, m.last_name, m.email, m.phone, m.status,
+    `SELECT m.id, m.first_name, m.last_name, m.email, m.phone, m.profile_image_key, m.status,
             m.member_group, m.gender, p.name AS church_position,
             m.church_position_id,
             m.preferred_name,

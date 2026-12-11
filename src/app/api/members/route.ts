@@ -20,7 +20,8 @@ export async function GET(request: Request) {
   try {
     const where = buildMemberWhere(parsed.data);
     const [rows] = await db.execute<MemberRow[]>(
-      `SELECT m.id, m.first_name, m.last_name, m.email, m.phone, m.status, m.member_group, m.gender,
+      `SELECT m.id, m.first_name, m.last_name, m.email, m.phone, m.profile_image_key,
+              m.status, m.member_group, m.gender,
               p.name AS church_position, m.church_position_id,
               m.preferred_name,
               DATE_FORMAT(m.birth_date, '%Y-%m-%d') AS birth_date, m.address,
@@ -34,12 +35,12 @@ export async function GET(request: Request) {
        LEFT JOIN church_positions p ON p.id = m.church_position_id
        ${where.sql.replace(/\b(status|first_name|last_name|email|id)\b/g, "m.$1")}
        ORDER BY m.created_at DESC, m.id DESC
-       LIMIT 15`,
+       LIMIT 500`,
       where.values,
     );
     return jsonOk({
       members: rows.map(toMember),
-      truncated: rows.length === 200,
+      truncated: rows.length === 500,
     });
   } catch {
     return jsonError("internal_error", 500);

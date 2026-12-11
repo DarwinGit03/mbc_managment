@@ -67,6 +67,7 @@ function Field({
   required = false,
   wide = false,
   url = false,
+  defaultValue,
 }: {
   label: string;
   name: string;
@@ -74,6 +75,7 @@ function Field({
   required?: boolean;
   wide?: boolean;
   url?: boolean;
+  defaultValue?: string | null;
 }) {
   return (
     <label className={`block ${wide ? "sm:col-span-2" : ""}`}>
@@ -85,6 +87,7 @@ function Field({
         className={inputClass}
         name={name}
         type={type}
+        defaultValue={defaultValue ?? ""}
         required={required}
         inputMode={name.includes("Number") ? "numeric" : undefined}
         onChange={
@@ -160,6 +163,7 @@ export function InviteRegistrationsWorkspace({
   const [showManualForm, setShowManualForm] = useState(false);
   const [historyPerson, setHistoryPerson] = useState<InviteRegistration | null>(null);
   const [editPerson, setEditPerson] = useState<InviteRegistration | null>(null);
+  const [mergeMode, setMergeMode] = useState(false);
   const [pendingNameUpdate, setPendingNameUpdate] = useState<PendingNameUpdate | null>(null);
   const [convertPerson, setConvertPerson] = useState<InviteRegistration | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -477,30 +481,65 @@ export function InviteRegistrationsWorkspace({
     }
   }
 
-  async function updateInviteName(event: FormEvent<HTMLFormElement>) {
+  async function updateInviteRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editPerson) return;
     const form = new FormData(event.currentTarget);
     const firstName = String(form.get("firstName") ?? "").trim();
     const surname = String(form.get("surname") ?? "").trim();
-    const selectedTargetId = Number(form.get("mergeIntoId")) || null;
-    const matchingTarget = registrations.find(
-      (person) =>
-        person.id !== editPerson.id &&
-        fullName(person).toLocaleLowerCase() ===
-          `${firstName} ${surname}`.trim().toLocaleLowerCase(),
-    );
-    const mergeIntoId = selectedTargetId ?? matchingTarget?.id ?? null;
-    if (mergeIntoId) {
-      setPendingNameUpdate({ firstName, surname, mergeIntoId });
-      return;
-    }
+    const details = Object.fromEntries(
+      [
+        "invitedBy",
+        "facebookInfo",
+        "birthday",
+        "address",
+        "contactNumber",
+        "email",
+        "contactPerson",
+        "contactPersonNumber",
+      ].map((key) => [key, String(form.get(key) ?? "").trim()]),
+    ) as Pick<
+      InviteRecord,
+      | "invitedBy"
+      | "facebookInfo"
+      | "birthday"
+      | "address"
+      | "contactNumber"
+      | "email"
+      | "contactPerson"
+      | "contactPersonNumber"
+    >;
+    await saveInviteName({ firstName, surname, mergeIntoId: null, details });
+  }
 
-    await saveInviteName({ firstName, surname, mergeIntoId: null });
+  function startMerge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editPerson) return;
+    const targetId = Number(new FormData(event.currentTarget).get("mergeIntoId"));
+    const target = registrations.find((person) => person.id === targetId);
+    if (!target) return;
+    setPendingNameUpdate({
+      firstName: target.firstName,
+      surname: target.surname ?? "",
+      mergeIntoId: target.id,
+    });
   }
 
   async function saveInviteName(
-    update: Omit<PendingNameUpdate, "mergeIntoId"> & { mergeIntoId: number | null },
+    update: Omit<PendingNameUpdate, "mergeIntoId"> & {
+      mergeIntoId: number | null;
+      details?: Pick<
+        InviteRecord,
+        | "invitedBy"
+        | "facebookInfo"
+        | "birthday"
+        | "address"
+        | "contactNumber"
+        | "email"
+        | "contactPerson"
+        | "contactPersonNumber"
+      >;
+    },
   ) {
     if (!editPerson) return;
     setSavingPerson(true);
@@ -512,23 +551,26 @@ export function InviteRegistrationsWorkspace({
           firstName: update.firstName,
           surname: update.surname,
           mergeIntoId: update.mergeIntoId,
+          ...update.details,
         }),
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(apiErrorMessage(data, "Could not update the invitee name."));
+        throw new Error(apiErrorMessage(data, "Could not update the invite registration."));
       setEditPerson(null);
+      setMergeMode(false);
       setPendingNameUpdate(null);
       setToast({
         message: data.merged
           ? "Duplicate invitee merged. History is now on the selected record and the duplicate record was removed."
-          : "Invitee name updated. Existing history remains linked.",
+          : "Invite registration updated. Existing history remains linked.",
         kind: "success",
       });
       await loadRegistrations();
     } catch (cause) {
       setToast({
-        message: cause instanceof Error ? cause.message : "Could not update the invitee name.",
+        message:
+          cause instanceof Error ? cause.message : "Could not update the invite registration.",
         kind: "error",
       });
     } finally {
@@ -597,7 +639,7 @@ export function InviteRegistrationsWorkspace({
         kind={toast.kind}
         onDismiss={() => setToast((current) => ({ ...current, message: "" }))}
       />
-      <header className="border-b border-stone-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <Link className="flex items-center gap-3" href="/dashboard">
             <BrandLogo />
@@ -648,7 +690,12 @@ export function InviteRegistrationsWorkspace({
           </div>
 
           {showUploadModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6">
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) setShowUploadModal(false);
+              }}
+            >
               <section
                 role="dialog"
                 aria-modal="true"
@@ -790,6 +837,11 @@ export function InviteRegistrationsWorkspace({
                 />
               </label>
             </div>
+            <div className="mt-4 flex">
+              <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-900">
+                {registrations.length} invitees
+              </span>
+            </div>
             {loading ? (
               <p className="py-10 text-center text-sm text-stone-500">Loading invitees…</p>
             ) : visibleRegistrations.length === 0 ? (
@@ -799,8 +851,8 @@ export function InviteRegistrationsWorkspace({
                   : "No invitees registered yet."}
               </p>
             ) : (
-              <div className="mt-5 hidden overflow-x-auto rounded-xl border border-stone-200 md:block">
-                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+              <div className="mt-5 overflow-x-auto rounded-xl border border-stone-200">
+                <table className="w-full min-w-[820px] border-collapse text-left text-sm">
                   <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Invitee</th>
@@ -812,12 +864,17 @@ export function InviteRegistrationsWorkspace({
                   </thead>
                   <tbody className="divide-y divide-stone-100">
                     {visibleRegistrations.map((entry) => (
-                      <tr key={entry.id} className="align-middle">
+                      <tr
+                        key={entry.id}
+                        className="align-middle transition-colors hover:bg-stone-50/70"
+                      >
                         <td className="px-4 py-3">
-                          <p className="font-medium">{fullName(entry)}</p>
-                          <p className="mt-1 text-xs text-stone-500">
-                            {entry.birthday || "No birthday recorded"}
-                          </p>
+                          <div>
+                            <p className="font-medium">{fullName(entry)}</p>
+                            <p className="mt-1 text-xs text-stone-500">
+                              {entry.birthday || "No birthday recorded"}
+                            </p>
+                          </div>
                         </td>
                         <td className="px-4 py-3">{entry.invitedBy || "—"}</td>
                         <td className="px-4 py-3">
@@ -830,9 +887,22 @@ export function InviteRegistrationsWorkspace({
                             <button
                               className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
                               type="button"
-                              onClick={() => setEditPerson(entry)}
+                              onClick={() => {
+                                setMergeMode(false);
+                                setEditPerson(entry);
+                              }}
                             >
-                              Edit name
+                              Edit record
+                            </button>
+                            <button
+                              className="rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-50"
+                              type="button"
+                              onClick={() => {
+                                setMergeMode(true);
+                                setEditPerson(entry);
+                              }}
+                            >
+                              Merge records
                             </button>
                             <button
                               className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50"
@@ -872,9 +942,12 @@ export function InviteRegistrationsWorkspace({
               </div>
             )}
             {!loading && visibleRegistrations.length > 0 && (
-              <div className="mt-4 grid gap-3 md:hidden">
+              <div className="hidden">
                 {visibleRegistrations.map((entry) => (
-                  <article key={entry.id} className="rounded-xl border border-stone-200 p-4">
+                  <article
+                    key={entry.id}
+                    className="rounded-xl border border-stone-200 bg-white p-4"
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="break-words font-semibold">{fullName(entry)}</h3>
@@ -888,7 +961,7 @@ export function InviteRegistrationsWorkspace({
                           type="button"
                           onClick={() => setEditPerson(entry)}
                         >
-                          Edit name
+                          Edit record
                         </button>
                         <button
                           className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50"
@@ -1043,7 +1116,12 @@ export function InviteRegistrationsWorkspace({
       </div>
 
       {showManualForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingManual) setShowManualForm(false);
+          }}
+        >
           <section
             role="dialog"
             aria-modal="true"
@@ -1135,7 +1213,15 @@ export function InviteRegistrationsWorkspace({
       )}
 
       {editPerson && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingPerson) {
+              setEditPerson(null);
+              setMergeMode(false);
+            }
+          }}
+        >
           <section
             role="dialog"
             aria-modal="true"
@@ -1143,61 +1229,96 @@ export function InviteRegistrationsWorkspace({
             className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
           >
             <h2 id="edit-invitee-title" className="text-xl font-semibold">
-              Correct invitee name
+              {mergeMode ? "Merge duplicate invitees" : "Edit invite registration"}
             </h2>
             <p className="mt-1 text-sm text-stone-600">
-              Choose a matching existing record to combine duplicate profiles and preserve one
-              complete history.
+              {mergeMode
+                ? "Choose the record to keep. The selected invitee’s history will be combined with it."
+                : "Update this person’s registration details. Their invite history remains connected. Use Merge records if two entries belong to the same person."}
             </p>
-            <form className="mt-5 space-y-4" onSubmit={(event) => void updateInviteName(event)}>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-stone-700">
-                  First name *
-                </span>
-                <input
-                  className={inputClass}
-                  name="firstName"
-                  required
-                  defaultValue={editPerson.firstName}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-stone-700">Surname</span>
-                <input
-                  className={inputClass}
-                  name="surname"
-                  defaultValue={editPerson.surname ?? ""}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium text-stone-700">
-                  Merge into an existing invitee (optional)
-                </span>
-                <select className={inputClass} name="mergeIntoId" defaultValue="">
-                  <option value="">Keep this as a separate invitee</option>
-                  {registrations
-                    .filter((person) => person.id !== editPerson.id)
-                    .map((person) => (
-                      <option key={person.id} value={person.id}>
-                        {fullName(person)} · {person.historyCount} history records
-                      </option>
-                    ))}
-                </select>
-                <span className="mt-1 block text-xs text-stone-500">
-                  The selected record will remain. This duplicate and any repeated gathering/date
-                  entries will be removed after its history is merged.
-                </span>
-              </label>
+            <form
+              className="mt-5 space-y-4"
+              onSubmit={(event) => (mergeMode ? startMerge(event) : void updateInviteRecord(event))}
+            >
+              {!mergeMode && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label="First name"
+                    name="firstName"
+                    required
+                    defaultValue={editPerson.firstName}
+                  />
+                  <Field label="Surname" name="surname" defaultValue={editPerson.surname} />
+                  <Field label="Invited by" name="invitedBy" defaultValue={editPerson.invitedBy} />
+                  <Field
+                    label="Facebook link or name"
+                    name="facebookInfo"
+                    url
+                    defaultValue={editPerson.facebookInfo}
+                  />
+                  <Field
+                    label="Birthday"
+                    name="birthday"
+                    type="date"
+                    defaultValue={editPerson.birthday}
+                  />
+                  <Field
+                    label="Contact number"
+                    name="contactNumber"
+                    defaultValue={editPerson.contactNumber}
+                  />
+                  <Field label="Email" name="email" type="email" defaultValue={editPerson.email} />
+                  <Field
+                    label="Contact person"
+                    name="contactPerson"
+                    defaultValue={editPerson.contactPerson}
+                  />
+                  <Field
+                    label="Contact person number"
+                    name="contactPersonNumber"
+                    defaultValue={editPerson.contactPersonNumber}
+                  />
+                  <Field label="Address" name="address" wide defaultValue={editPerson.address} />
+                </div>
+              )}
+              {mergeMode && (
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                    Keep this record *
+                  </span>
+                  <select className={inputClass} name="mergeIntoId" required defaultValue="">
+                    <option value="" disabled>
+                      Choose the existing person
+                    </option>
+                    {registrations
+                      .filter((person) => person.id !== editPerson.id)
+                      .map((person) => (
+                        <option key={person.id} value={person.id}>
+                          {fullName(person)} · {person.historyCount} history records
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   className="min-h-10 rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
-                  onClick={() => setEditPerson(null)}
+                  onClick={() => {
+                    setEditPerson(null);
+                    setMergeMode(false);
+                  }}
                 >
                   Cancel
                 </button>
                 <button className={buttonClass} type="submit" disabled={savingPerson}>
-                  {savingPerson ? "Saving…" : "Save corrected name"}
+                  {savingPerson
+                    ? mergeMode
+                      ? "Preparing merge…"
+                      : "Saving…"
+                    : mergeMode
+                      ? "Continue to confirmation"
+                      : "Save changes"}
                 </button>
               </div>
             </form>
@@ -1206,7 +1327,14 @@ export function InviteRegistrationsWorkspace({
       )}
 
       {pendingNameUpdate && editPerson && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingPerson) {
+              setPendingNameUpdate(null);
+            }
+          }}
+        >
           <section
             role="alertdialog"
             aria-modal="true"
@@ -1247,7 +1375,12 @@ export function InviteRegistrationsWorkspace({
       )}
 
       {convertPerson && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingPerson) setConvertPerson(null);
+          }}
+        >
           <section
             role="alertdialog"
             aria-modal="true"
@@ -1287,7 +1420,14 @@ export function InviteRegistrationsWorkspace({
       )}
 
       {historyPerson && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-3 sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingActivity) {
+              setHistoryPerson(null);
+            }
+          }}
+        >
           <section
             role="dialog"
             aria-modal="true"
@@ -1399,7 +1539,12 @@ export function InviteRegistrationsWorkspace({
       )}
 
       {deleteHistoryItem && role === "admin" && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDeleteHistoryItem(null);
+          }}
+        >
           <section
             role="alertdialog"
             aria-modal="true"
@@ -1437,7 +1582,12 @@ export function InviteRegistrationsWorkspace({
       )}
 
       {confirmImport && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !importing) setConfirmImport(false);
+          }}
+        >
           <section
             role="alertdialog"
             aria-modal="true"

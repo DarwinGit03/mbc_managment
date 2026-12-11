@@ -21,18 +21,22 @@ export async function POST(request: Request) {
   if (!parsed.success) return parsed.response;
 
   try {
-    const [existing] = await db.execute<CenterRow[]>(
-      "SELECT id, name FROM sunday_school_centers WHERE LOWER(name) = LOWER(?) LIMIT 1",
-      [parsed.data.name],
-    );
-    if (existing[0]) return jsonError("sunday_school_center_exists", 409);
+    const normalizedName = uppercaseText(parsed.data.name).trim().replace(/\s+/g, " ");
+    const [existing] = await db.execute<CenterRow[]>("SELECT id, name FROM sunday_school_centers");
+    if (
+      existing.some(
+        (center) => uppercaseText(center.name).trim().replace(/\s+/g, " ") === normalizedName,
+      )
+    ) {
+      return jsonError("sunday_school_center_exists", 409);
+    }
 
     const [result] = await db.execute<ResultSetHeader>(
       "INSERT INTO sunday_school_centers (name, created_by_user_id) VALUES (?, ?)",
-      [parsed.data.name, auth.user.id],
+      [normalizedName, auth.user.id],
     );
 
-    return jsonOk({ center: { id: result.insertId, name: parsed.data.name } }, 201);
+    return jsonOk({ center: { id: result.insertId, name: normalizedName } }, 201);
   } catch {
     return jsonError("internal_error", 500);
   }

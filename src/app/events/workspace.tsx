@@ -210,7 +210,7 @@ export function EventsWorkspace({
       <FeedbackToast message={error} kind="error" onDismiss={() => setError("")} />
       <FeedbackToast message={notice} kind="success" onDismiss={() => setNotice("")} />
       {confirmation.dialog}
-      <header className="border-b border-stone-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 sm:px-10">
           <Link className="flex items-center gap-3" href="/dashboard">
             <BrandLogo />
@@ -397,7 +397,12 @@ export function EventsWorkspace({
         </section>
       </div>
       {formOpen && (
-        <div className="fixed inset-0 z-20 grid place-items-center bg-stone-950/40 p-4">
+        <div
+          className="fixed inset-0 z-20 grid place-items-center bg-stone-950/40 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) setFormOpen(false);
+          }}
+        >
           <section
             role="dialog"
             aria-modal="true"

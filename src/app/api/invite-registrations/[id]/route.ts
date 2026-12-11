@@ -3,15 +3,9 @@ import { db } from "@/lib/db";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
 import { z } from "zod";
-import { uppercaseText } from "@/lib/text-format";
+import { inviteRegistrationSchema } from "@/lib/validation/invite-registration";
 
-const updateInviteSchema = z.object({
-  firstName: z.string().trim().min(1, "Enter a first name.").max(100).transform(uppercaseText),
-  surname: z
-    .union([z.string(), z.null(), z.undefined()])
-    .transform((value) => (typeof value === "string" ? value.trim() : ""))
-    .pipe(z.string().max(100))
-    .transform((value) => (value ? uppercaseText(value) : null)),
+const updateInviteSchema = inviteRegistrationSchema.extend({
   mergeIntoId: z.number().int().positive().nullable().optional(),
 });
 
@@ -51,8 +45,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         return jsonError("invite_duplicate_name_requires_merge", 409);
       }
       await connection.execute(
-        "UPDATE invite_registrations SET first_name = ?, surname = ? WHERE id = ?",
-        [parsed.data.firstName, parsed.data.surname, id],
+        `UPDATE invite_registrations SET
+          first_name = ?, surname = ?, invited_by = ?, facebook_info = ?, birthday = ?,
+          address = ?, contact_number = ?, email = ?, contact_person = ?, contact_person_number = ?
+        WHERE id = ?`,
+        [
+          parsed.data.firstName,
+          parsed.data.surname,
+          parsed.data.invitedBy,
+          parsed.data.facebookInfo,
+          parsed.data.birthday,
+          parsed.data.address,
+          parsed.data.contactNumber,
+          parsed.data.email,
+          parsed.data.contactPerson,
+          parsed.data.contactPersonNumber,
+          id,
+        ],
       );
       await connection.commit();
       return jsonOk({ updated: true, merged: false });

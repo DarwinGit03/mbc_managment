@@ -8,6 +8,7 @@ export interface Member {
   lastName: string;
   email: string | null;
   phone: string | null;
+  profileImageUrl: string | null;
   status: MemberStatus;
   memberGroup: "youth" | "adult" | null;
   gender: "female" | "male" | "prefer_not_to_say" | null;

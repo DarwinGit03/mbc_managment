@@ -20,6 +20,7 @@ interface StudentRow extends RowDataPacket {
   center_name: string;
   contact_person: string;
   contact_number: string;
+  profile_image_key: string | null;
   is_active: number;
 }
 
@@ -32,8 +33,8 @@ const enrollmentSchema = z.object({
     .refine(isIsoDate, "Enter a valid birthday.")
     .nullable(),
   centerId: z.number().int().positive(),
-  contactPerson: z.string().trim().min(1).max(160).transform(uppercaseText),
-  contactNumber: z.string().trim().regex(/^\d+$/, "Numbers only."),
+  contactPerson: z.string().trim().max(160).transform(uppercaseText),
+  contactNumber: z.string().trim().max(255),
 });
 
 export async function GET() {
@@ -49,7 +50,7 @@ export async function GET() {
         `SELECT student.id, student.first_name, student.last_name,
           DATE_FORMAT(student.birthday, '%Y-%m-%d') AS birthday,
           student.center_id, center.name AS center_name,
-          student.contact_person, student.contact_number, student.is_active
+          student.contact_person, student.contact_number, student.profile_image_key, student.is_active
         FROM sunday_school_students student
         INNER JOIN sunday_school_centers center ON center.id = student.center_id
         ORDER BY student.is_active DESC, student.last_name, student.first_name, student.id`,
@@ -67,6 +68,9 @@ export async function GET() {
         centerName: student.center_name,
         contactPerson: student.contact_person,
         contactNumber: student.contact_number,
+        profileImageUrl: student.profile_image_key
+          ? `/api/sunday-school/students/${student.id}/photo`
+          : null,
         isActive: Boolean(student.is_active),
       })),
     });

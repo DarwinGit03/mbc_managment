@@ -5,11 +5,13 @@ import { isIsoDate } from "@/lib/server/attendance";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
 import { uppercaseText } from "@/lib/text-format";
+import { removeProfileImage } from "@/lib/server/profile-images";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 interface StudentRow extends RowDataPacket {
   id: number;
+  profile_image_key?: string | null;
 }
 
 const studentUpdateSchema = z
@@ -22,8 +24,8 @@ const studentUpdateSchema = z
       .refine(isIsoDate, "Enter a valid birthday.")
       .nullable(),
     centerId: z.number().int().positive(),
-    contactPerson: z.string().trim().min(1).max(160).transform(uppercaseText),
-    contactNumber: z.string().trim().regex(/^\d+$/, "Numbers only."),
+    contactPerson: z.string().trim().max(160).transform(uppercaseText),
+    contactNumber: z.string().trim().max(255),
     isActive: z.boolean(),
   })
   .partial()
@@ -102,10 +104,18 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!id) return jsonError("sunday_school_student_not_found", 404);
 
   try {
+    const [students] = await db.execute<StudentRow[]>(
+      "SELECT id, profile_image_key FROM sunday_school_students WHERE id = ? LIMIT 1",
+      [id],
+    );
+    if (!students[0]) return jsonError("sunday_school_student_not_found", 404);
     const [result] = await db.execute<ResultSetHeader>(
       "DELETE FROM sunday_school_students WHERE id = ?",
       [id],
     );
+    if (result.affectedRows) {
+      await removeProfileImage(students[0].profile_image_key ?? null).catch(() => undefined);
+    }
     return result.affectedRows
       ? new Response(null, { status: 204 })
       : jsonError("sunday_school_student_not_found", 404);

@@ -326,10 +326,22 @@ export function SundaySchoolWorkspace({
       }),
     };
   });
+  const overallCenterSummary = {
+    activeStudentCount: centerSummary.reduce((total, center) => total + center.studentCount, 0),
+    centerCount: centers.length,
+    weeks: sundays.map((date) => {
+      const state = weekStates[date];
+      const presentCount =
+        state?.status === "finalized"
+          ? activeStudents.filter((student) => state.presentIds.includes(student.id)).length
+          : null;
+      return { date, presentCount };
+    }),
+  };
 
   return (
     <main className="min-h-screen bg-[#faf9f6] text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <Link className="flex items-center gap-3" href="/dashboard">
             <BrandLogo />
@@ -495,33 +507,81 @@ export function SundaySchoolWorkspace({
                         </button>
                       </div>
                       {centers.length ? (
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                          {centerSummary.map(({ center, studentCount, weeks }) => (
-                            <article
-                              className="rounded-xl border border-stone-200 bg-stone-50 p-4"
-                              key={center.id}
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <h4 className="font-semibold">{center.name}</h4>
-                                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-emerald-900">
-                                  {studentCount} students
+                        <>
+                          <article className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <h4 className="font-semibold">All centers combined</h4>
+                                <p className="mt-1 text-xs text-stone-600">
+                                  Active students and finalized attendance across every center.
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                <span className="rounded-lg bg-white px-3 py-2 text-xs text-stone-600">
+                                  <strong className="block text-base text-emerald-900">
+                                    {overallCenterSummary.activeStudentCount}
+                                  </strong>
+                                  Active students
+                                </span>
+                                <span className="rounded-lg bg-white px-3 py-2 text-xs text-stone-600">
+                                  <strong className="block text-base text-emerald-900">
+                                    {overallCenterSummary.centerCount}
+                                  </strong>
+                                  Active centers
                                 </span>
                               </div>
-                              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                {weeks.map((week, index) => (
-                                  <div className="rounded-lg bg-white px-2.5 py-2" key={week.date}>
-                                    <p className="text-[11px] text-stone-500">Week {index + 1}</p>
-                                    <p className="mt-0.5 text-sm font-semibold">
-                                      {week.presentCount === null
-                                        ? "—"
-                                        : `${week.presentCount} / ${studentCount}`}
-                                    </p>
-                                  </div>
-                                ))}
-                              </div>
-                            </article>
-                          ))}
-                        </div>
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                              {overallCenterSummary.weeks.map((week, index) => (
+                                <div className="rounded-lg bg-white px-2.5 py-2" key={week.date}>
+                                  <p className="text-[11px] text-stone-500">
+                                    Week {index + 1} · {dateLabel(week.date)}
+                                  </p>
+                                  <p className="mt-0.5 text-sm font-semibold">
+                                    {week.presentCount === null
+                                      ? "Not finalized"
+                                      : `${week.presentCount} present`}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </article>
+                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                            {centerSummary.map(({ center, studentCount, weeks }) => (
+                              <article
+                                className="rounded-xl border border-stone-200 bg-stone-50 p-4"
+                                key={center.id}
+                              >
+                                <div className="flex items-center justify-between gap-3">
+                                  <h4 className="font-semibold">{center.name}</h4>
+                                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                                    {studentCount} active students
+                                  </span>
+                                </div>
+                                <div className="mt-3 grid grid-cols-2 gap-2">
+                                  {weeks.map((week, index) => (
+                                    <div
+                                      className="min-h-14 rounded-lg bg-white px-2.5 py-2"
+                                      key={week.date}
+                                    >
+                                      <p className="text-[11px] leading-4 text-stone-500">
+                                        <span className="block">Week {index + 1}</span>
+                                        <span className="block whitespace-nowrap">
+                                          {dateLabel(week.date)}
+                                        </span>
+                                      </p>
+                                      <p className="mt-0.5 text-sm font-semibold leading-4">
+                                        {week.presentCount === null
+                                          ? "—"
+                                          : `${week.presentCount} present`}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </article>
+                            ))}
+                          </div>
+                        </>
                       ) : (
                         <p className="rounded-xl bg-stone-50 p-4 text-sm text-stone-500">
                           No centers yet. Add one from Enrollment &amp; students.
@@ -583,15 +643,7 @@ export function SundaySchoolWorkspace({
                           onClick={() => finalizeWeek(date)}
                           type="button"
                         >
-                          {savingDate === date
-                            ? "Saving..."
-                            : !canSaveRollCall
-                              ? "Clear filters to save"
-                              : date > today
-                                ? "Upcoming"
-                                : weekStates[date]?.status === "finalized"
-                                  ? "Save correction"
-                                  : "Finalize week"}
+                          {savingDate === date ? "Saving..." : "Save attendance"}
                         </button>
                       </article>
                     ))}
@@ -710,15 +762,7 @@ export function SundaySchoolWorkspace({
                                 onClick={() => finalizeWeek(activeMobileWeek)}
                                 type="button"
                               >
-                                {savingDate === activeMobileWeek
-                                  ? "Saving"
-                                  : !canSaveRollCall
-                                    ? "Clear filters"
-                                    : activeMobileWeek > today
-                                      ? "Upcoming"
-                                      : weekStates[activeMobileWeek]?.status === "finalized"
-                                        ? "Save correction"
-                                        : "Finalize week"}
+                                {savingDate === activeMobileWeek ? "Saving" : "Save attendance"}
                               </button>
                             </th>
                           )}
@@ -818,15 +862,7 @@ export function SundaySchoolWorkspace({
                                 onClick={() => finalizeWeek(date)}
                                 type="button"
                               >
-                                {savingDate === date
-                                  ? "Saving…"
-                                  : !canSaveRollCall
-                                    ? "Clear filters"
-                                    : date > today
-                                      ? "Upcoming"
-                                      : weekStates[date]?.status === "finalized"
-                                        ? "Save correction"
-                                        : "Finalize week"}
+                                {savingDate === date ? "Saving attendance" : "Save attendance"}
                               </button>
                             </th>
                           ))}

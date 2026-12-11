@@ -48,6 +48,20 @@ const ERROR_MESSAGES: Record<string, string> = {
   image_required: "Choose an event poster image to upload.",
   image_too_large: "The event poster must be 5 MB or smaller.",
   unsupported_image_type: "Choose a JPEG, PNG, or WebP image.",
+  member_file_required: "Choose an Excel or CSV file to upload.",
+  member_file_size: "The file is empty or larger than the 5 MB upload limit.",
+  member_file_type: "Upload an Excel workbook (.xlsx or .xls) or CSV file.",
+  member_file_empty: "The selected file does not contain any member rows.",
+  member_file_unreadable: "The file could not be read. Check the workbook and try again.",
+  member_file_rows: "Upload no more than 500 members at a time.",
+  member_name_headers_missing:
+    "Include First name and Last name columns, or a single Name column, in the first row.",
+  member_import_invalid_rows: "Fix the highlighted rows in the spreadsheet and upload again.",
+  member_import_duplicates:
+    "Some rows match members already in the directory. Review the rows and upload again.",
+  profile_image_required: "Choose a profile photo to upload.",
+  profile_image_size: "The profile photo must be 5 MB or smaller.",
+  profile_image_type: "Choose a JPEG, PNG, or WebP image.",
 };
 
 function humanFieldName(field: string): string {

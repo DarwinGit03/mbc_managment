@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { BrandLogo } from "@/app/components/brand-logo";
+import { CurrentYear } from "@/app/components/current-year";
 import { PublicPrayerForm } from "@/app/components/public-prayer-form";
 import { PublicPrayerWall } from "@/app/components/public-prayer-wall";
 import {
@@ -132,7 +133,7 @@ export default function Home() {
             <ChurchContactDetails alignRight />
           </div>
           <p className="border-t border-[#d8e1ef] pt-5 text-xs text-stone-500 sm:col-span-2">
-            © {new Date().getFullYear()} {churchDetails.name}
+            © <CurrentYear /> {churchDetails.name}
           </p>
         </footer>
       </div>

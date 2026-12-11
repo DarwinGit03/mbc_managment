@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
+import { PhotoCaptureActions } from "@/app/components/photo-capture-actions";
 import { BrandLogo } from "@/app/components/brand-logo";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { MEMBER_STATUSES, type MemberStatus } from "@/lib/domain";
 import { SearchableSelect } from "@/app/components/searchable-select";
@@ -17,6 +19,7 @@ type Person = {
   lastName: string;
   email: string | null;
   phone: string | null;
+  profileImageUrl: string | null;
   status: MemberStatus;
   memberGroup: "youth" | "adult" | null;
   gender: "female" | "male" | "prefer_not_to_say" | null;
@@ -40,7 +43,7 @@ type Person = {
 
 type FormValues = Omit<
   Person,
-  "id" | "createdAt" | "invitedByName" | "createdByName" | "churchPosition"
+  "id" | "createdAt" | "invitedByName" | "createdByName" | "churchPosition" | "profileImageUrl"
 >;
 
 type InviteHistoryItem = {
@@ -80,6 +83,7 @@ function fieldValue(value: string | null | number) {
 }
 
 export function MemberProfile({ id }: { id?: number }) {
+  const pathname = usePathname();
   const router = useRouter();
   const isNew = id === undefined;
   const [person, setPerson] = useState<Person | null>(null);
@@ -95,11 +99,20 @@ export function MemberProfile({ id }: { id?: number }) {
   const [notice, setNotice] = useState("");
   const [emailError, setEmailError] = useState("");
   const [phoneError, setPhoneError] = useState("");
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoVersion, setPhotoVersion] = useState(0);
   const [emergencyPhoneError, setEmergencyPhoneError] = useState("");
   const [addedConfirmation, setAddedConfirmation] = useState<{
     id: number;
     savedBy: string | null;
   } | null>(null);
+  const [showUpdateChoice, setShowUpdateChoice] = useState(false);
+
+  useEffect(() => {
+    // A cached profile route can be revisited with the same member ID.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShowUpdateChoice(false);
+  }, [pathname]);
 
   useEffect(() => {
     let active = true;
@@ -213,10 +226,48 @@ export function MemberProfile({ id }: { id?: number }) {
       }
       setPerson(data.member);
       setNotice("Changes saved successfully.");
+      setShowUpdateChoice(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save this profile.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function uploadPhoto(file: File | undefined) {
+    if (!file || !person) return;
+    setPhotoUploading(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.set("photo", file);
+      const response = await fetch(`/api/members/${person.id}/photo`, { method: "POST", body });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not upload profile photo."));
+      setPerson((current) => (current ? { ...current, profileImageUrl: data.imageUrl } : current));
+      setPhotoVersion((current) => current + 1);
+      setNotice("Profile photo updated.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not upload profile photo.");
+    } finally {
+      setPhotoUploading(false);
+    }
+  }
+
+  async function removePhoto() {
+    if (!person) return;
+    setPhotoUploading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/members/${person.id}/photo`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not remove profile photo."));
+      setPerson((current) => (current ? { ...current, profileImageUrl: null } : current));
+      setNotice("Profile photo removed.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove profile photo.");
+    } finally {
+      setPhotoUploading(false);
     }
   }
 
@@ -228,7 +279,7 @@ export function MemberProfile({ id }: { id?: number }) {
     <main className="min-h-screen bg-[#faf9f6] text-stone-900">
       <FeedbackToast message={error} kind="error" onDismiss={() => setError("")} />
       <FeedbackToast message={notice} kind="success" onDismiss={() => setNotice("")} />
-      <header className="border-b border-stone-200 bg-white">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 sm:px-10">
           <Link className="flex items-center gap-3" href="/dashboard">
             <BrandLogo />
@@ -282,6 +333,48 @@ export function MemberProfile({ id }: { id?: number }) {
               </label>
             </div>
             <form onSubmit={saveProfile} className="mt-7 space-y-6">
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-lg font-semibold">Profile photo</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Choose a photo or use your device camera. JPEG, PNG, or WebP up to 5 MB.
+                </p>
+                {person ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-4">
+                    {person.profileImageUrl ? (
+                      <Image
+                        alt={`${person.firstName} ${person.lastName}`}
+                        className="size-20 rounded-full border border-stone-200 object-cover"
+                        height={80}
+                        src={`${person.profileImageUrl}?v=${photoVersion}`}
+                        unoptimized
+                        width={80}
+                      />
+                    ) : (
+                      <div
+                        aria-label="No profile photo"
+                        className="grid size-20 place-items-center rounded-full bg-stone-100 text-2xl font-semibold text-stone-500"
+                      >
+                        {person.firstName.slice(0, 1)}
+                      </div>
+                    )}
+                    <PhotoCaptureActions uploading={photoUploading} onUpload={uploadPhoto} />
+                    {person.profileImageUrl && (
+                      <button
+                        className="rounded-xl px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        disabled={photoUploading}
+                        onClick={() => void removePhoto()}
+                        type="button"
+                      >
+                        Remove photo
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-4 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">
+                    Save the member record first, then upload their photo from the profile.
+                  </p>
+                )}
+              </section>
               <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
                 <h2 className="text-lg font-semibold">Contact and personal details</h2>
                 <p className="mt-1 text-sm text-stone-500">
@@ -632,9 +725,55 @@ export function MemberProfile({ id }: { id?: number }) {
           </>
         )}
       </div>
+      {showUpdateChoice && person && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/40 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowUpdateChoice(false);
+          }}
+          role="presentation"
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="member-update-saved-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h2 id="member-update-saved-title" className="text-xl font-semibold">
+              Changes saved successfully
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-stone-600">
+              Continue reviewing {person.firstName} {person.lastName}&apos;s record, or return to
+              the workspace home.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUpdateChoice(false);
+                  router.push("/members");
+                }}
+                className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+              >
+                Go to Members list
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowUpdateChoice(false)}
+                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                Continue editing
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {addedConfirmation && (
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-stone-950/40 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setAddedConfirmation(null);
+          }}
           role="presentation"
         >
           <section
