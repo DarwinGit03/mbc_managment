@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { FeedbackToast } from "@/app/components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
@@ -8,6 +8,7 @@ import { uppercaseText } from "@/lib/text-format";
 
 export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
   const router = useRouter();
+  const submitLock = useRef(false);
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
@@ -18,6 +19,8 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSaving(true);
     setError("");
     setNotice("");
@@ -46,6 +49,7 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not send your prayer request.");
     } finally {
+      submitLock.current = false;
       setSaving(false);
     }
   }
@@ -69,6 +73,7 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
         <label className="block max-w-md">
           <span className="mb-1.5 block text-sm font-medium">Your name (optional)</span>
           <input
+            disabled={saving}
             autoComplete="name"
             maxLength={160}
             value={name}
@@ -82,6 +87,7 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
           <div className="mt-2 space-y-3">
             <label className="flex items-start gap-3 text-sm">
               <input
+                disabled={saving}
                 type="radio"
                 name="prayer-visibility"
                 checked={visibility === "private"}
@@ -97,6 +103,7 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
             </label>
             <label className="flex items-start gap-3 text-sm">
               <input
+                disabled={saving}
                 type="radio"
                 name="prayer-visibility"
                 checked={visibility === "public"}
@@ -116,6 +123,7 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium">Prayer request *</span>
           <textarea
+            disabled={saving}
             required
             minLength={3}
             maxLength={3000}
@@ -146,9 +154,10 @@ export function PublicPrayerForm({ prayerTeam }: { prayerTeam: string }) {
           <button
             type="submit"
             disabled={saving}
+            aria-busy={saving}
             className="shrink-0 rounded-xl bg-[var(--brand-button)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--brand-hover)] disabled:opacity-50"
           >
-            {saving ? "Sending..." : "Send prayer request"}
+            {saving ? "Sending request…" : "Send prayer request"}
           </button>
         </div>
       </form>

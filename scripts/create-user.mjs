@@ -62,7 +62,7 @@ try {
     const displayName = await prompt.question("Display name: ");
     const role = await prompt.question("Role (admin/leader/member) [admin]: ");
     prompt.close();
-    const password = await readSecret("Password (12+ characters): ");
+    const password = await readSecret("Password (8+ characters): ");
     const confirmation = await readSecret("Confirm password: ");
     answers = [email, username, displayName, role, password, confirmation];
   } else {
@@ -96,16 +96,35 @@ try {
   if (!["admin", "leader", "member"].includes(role)) {
     throw new Error("Role must be admin, leader, or member.");
   }
-  if (password.length < 12 || Buffer.byteLength(password, "utf8") > 72) {
-    throw new Error("Password must be at least 12 characters and at most 72 UTF-8 bytes.");
+  if (password.length < 8 || Buffer.byteLength(password, "utf8") > 72) {
+    throw new Error("Password must be at least 8 characters and at most 72 UTF-8 bytes.");
   }
   if (password !== confirmation) throw new Error("Passwords do not match.");
 
-  const passwordHash = await bcrypt.hash(password, 12);
-  await pool.execute(
-    "INSERT INTO users (email, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)",
-    [email, username, displayName, passwordHash, role],
+  const passwordHash = await bcrypt.hash(password, 8);
+  const [accessRoleColumn] = await pool.execute(
+    `SELECT COUNT(*) AS available FROM information_schema.columns
+     WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'access_role_id'`,
   );
+  if (accessRoleColumn[0].available) {
+    const [roleRows] = await pool.execute(
+      "SELECT id FROM access_roles WHERE system_key = ? AND is_active = 1 LIMIT 1",
+      [role],
+    );
+    if (!roleRows[0]) {
+      throw new Error("Create the system role catalog before creating users.");
+    }
+    await pool.execute(
+      `INSERT INTO users (email, username, display_name, password_hash, role, access_role_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [email, username, displayName, passwordHash, role, roleRows[0].id],
+    );
+  } else {
+    await pool.execute(
+      "INSERT INTO users (email, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+      [email, username, displayName, passwordHash, role],
+    );
+  }
   stdout.write(
     `Created ${role} user ${email} (${username}). The password is stored as a bcrypt hash.\n`,
   );

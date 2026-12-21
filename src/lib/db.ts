@@ -19,7 +19,8 @@ function createPool(): Pool {
     throw new Error("DB_PORT must be a valid TCP port number.");
   }
 
-  if (process.env.NODE_ENV === "production") {
+  const isProductionBuild = process.env.NEXT_PHASE === "phase-production-build";
+  if (process.env.NODE_ENV === "production" && !isProductionBuild) {
     if (!user || !password) {
       throw new Error("DB_USER and DB_PASSWORD must be configured in production.");
     }

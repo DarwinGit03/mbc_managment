@@ -17,7 +17,7 @@ function parseId(raw: string) {
 const selectInvite = `SELECT i.id, i.event_id, e.title AS event_title, i.guest_name, i.guest_email, i.status, i.created_at FROM event_invites i INNER JOIN events e ON e.id = i.event_id`;
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invitations", "update");
   if ("response" in auth) return auth.response;
   const id = parseId((await context.params).id);
   if (!id) return jsonError("not_found", 404);
@@ -86,7 +86,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin"]);
+  const auth = await requireSession(["admin"], "invitations", "delete");
   if ("response" in auth) return auth.response;
   const id = parseId((await context.params).id);
   if (!id) return jsonError("not_found", 404);

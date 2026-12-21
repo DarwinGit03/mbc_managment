@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { db } from "@/lib/db";
+import { synchronizeEventStatuses } from "@/lib/server/events";
 import { requireSession } from "@/lib/server/session";
 import { jsonError, jsonOk, jsonValidationError, parseJson } from "@/lib/server/http";
 import { inviteCreateSchema, inviteListQuerySchema } from "@/lib/validation/invite";
@@ -18,7 +19,7 @@ const selectInvite = `SELECT i.id, i.event_id, e.title AS event_title, i.guest_n
   FROM event_invites i INNER JOIN events e ON e.id = i.event_id`;
 
 export async function GET(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "invitations");
   if ("response" in auth) return auth.response;
   const url = new URL(request.url);
   const parsed = inviteListQuerySchema.safeParse({
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
     values.push(parsed.data.status);
   }
   try {
+    await synchronizeEventStatuses();
     const [rows] = await db.execute<InviteRow[]>(
       `${selectInvite} ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY i.created_at DESC, i.id DESC LIMIT 300`,
       values,
@@ -59,11 +61,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invitations", "create");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, inviteCreateSchema);
   if (!parsed.success) return parsed.response;
   try {
+    await synchronizeEventStatuses();
     const [events] = await db.execute<(RowDataPacket & { status: string })[]>(
       "SELECT status FROM events WHERE id = ? LIMIT 1",
       [parsed.data.eventId],

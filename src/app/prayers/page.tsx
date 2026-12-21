@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { PrayersWorkspace } from "./workspace";
 
 export default function PrayersPage() {
@@ -20,5 +21,12 @@ export default function PrayersPage() {
 async function ProtectedPrayers() {
   const user = await readSession();
   if (!user) redirect("/login");
-  return <PrayersWorkspace displayName={user.displayName} role={user.role} />;
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "prayers")) redirect("/dashboard");
+  return (
+    <PrayersWorkspace
+      displayName={user.displayName}
+      role={user.role}
+      permissions={getSessionModuleActions(user).prayers}
+    />
+  );
 }

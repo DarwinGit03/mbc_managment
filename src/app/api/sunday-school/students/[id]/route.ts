@@ -41,7 +41,7 @@ async function parseId(context: RouteContext): Promise<number | null> {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "sunday_school", "update");
   if ("response" in auth) return auth.response;
 
   const id = await parseId(context);
@@ -97,7 +97,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "sunday_school", "delete");
   if ("response" in auth) return auth.response;
 
   const id = await parseId(context);

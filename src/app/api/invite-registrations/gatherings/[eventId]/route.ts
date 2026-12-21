@@ -15,7 +15,7 @@ interface GatheringInviteeRow extends RowDataPacket {
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "invite_registrations");
   if ("response" in auth) return auth.response;
 
   const { eventId: rawEventId } = await params;

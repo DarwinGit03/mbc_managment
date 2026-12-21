@@ -17,7 +17,7 @@ interface InviteeRow extends RowDataPacket {
 }
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "create");
   if ("response" in auth) return auth.response;
 
   const { id: rawId } = await params;

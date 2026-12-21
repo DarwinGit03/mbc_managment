@@ -50,6 +50,31 @@ export async function findEvent(id: number): Promise<ChurchEvent | null> {
   return rows[0] ? toEvent(rows[0]) : null;
 }
 
+export async function synchronizeEventStatuses(): Promise<void> {
+  // Event datetimes are stored in UTC; the church calendar uses Asia/Manila (UTC+8).
+  await db.execute(
+    `UPDATE events
+     SET status = 'completed'
+     WHERE status IN ('upcoming', 'ongoing')
+       AND (
+         (ends_at IS NOT NULL AND ends_at <= UTC_TIMESTAMP(3))
+         OR (
+           ends_at IS NULL
+           AND DATE(DATE_ADD(starts_at, INTERVAL 8 HOUR))
+             < DATE(DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 8 HOUR))
+         )
+       )`,
+  );
+  await db.execute(
+    `UPDATE events
+     SET status = 'ongoing'
+     WHERE status = 'upcoming'
+       AND DATE(DATE_ADD(starts_at, INTERVAL 8 HOUR))
+         <= DATE(DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 8 HOUR))
+       AND (ends_at IS NULL OR ends_at > UTC_TIMESTAMP(3))`,
+  );
+}
+
 export function toSqlDateTime(value: string): string {
   return new Date(value).toISOString().slice(0, 23).replace("T", " ");
 }

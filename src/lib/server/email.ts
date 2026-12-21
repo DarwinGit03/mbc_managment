@@ -33,3 +33,24 @@ export async function sendTemporaryLoginEmail(input: {
   });
   return true;
 }
+
+export async function sendPasswordRecoveryCode(input: { to: string; name: string; code: string }) {
+  if (!canSendMail()) return false;
+  const port = Number(process.env.SMTP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid SMTP port.");
+
+  const transport = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    secure: process.env.SMTP_SECURE === "true" || port === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+  });
+
+  await transport.sendMail({
+    from: process.env.MAIL_FROM,
+    to: input.to,
+    subject: "Your MBC Management password recovery code",
+    text: `Hello ${input.name},\n\nUse this one-time code to reset your MBC Management password: ${input.code}\n\nThe code expires in 5 minutes. If you did not request this change, you can ignore this email.`,
+  });
+  return true;
+}

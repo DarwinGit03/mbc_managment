@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+function subscribe() {
+  return () => undefined;
+}
+
+function getClientYear() {
+  return new Date().getFullYear();
+}
+
+function getServerYear() {
+  return 0;
+}
 
 export function CurrentYear() {
-  const [year, setYear] = useState<number | null>(null);
+  const year = useSyncExternalStore(subscribe, getClientYear, getServerYear);
 
-  useEffect(() => {
-    setYear(new Date().getFullYear());
-  }, []);
-
-  return <span>{year ?? ""}</span>;
+  return <span suppressHydrationWarning>{year || ""}</span>;
 }

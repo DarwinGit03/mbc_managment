@@ -26,7 +26,7 @@ interface PresentRow extends RowDataPacket {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "attendance");
   if ("response" in auth) return auth.response;
   const statusFilter = new URL(request.url).searchParams.get("status") ?? "active";
   if (statusFilter !== "all" && !(MEMBER_STATUSES as readonly string[]).includes(statusFilter))

@@ -6,7 +6,7 @@ import { prayerStatusSchema } from "@/lib/validation/prayer";
 
 type RouteContext = { params: Promise<{ id: string }> };
 export async function PATCH(request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "prayers", "update");
   if ("response" in auth) return auth.response;
   const rawId = (await context.params).id;
   if (!/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(Number(rawId)))

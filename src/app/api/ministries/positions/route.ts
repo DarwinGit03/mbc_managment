@@ -11,7 +11,7 @@ const updateSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "ministries", "create");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, schema);
   if (!parsed.success) return parsed.response;
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await requireSession(["admin"]);
+  const auth = await requireSession(["admin"], "ministries", "delete");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, updateSchema);
   if (!parsed.success) return parsed.response;

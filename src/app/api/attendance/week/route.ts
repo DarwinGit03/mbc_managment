@@ -52,7 +52,7 @@ function addDays(date: string, days: number) {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "attendance");
   if ("response" in auth) return auth.response;
   const weekStart = new URL(request.url).searchParams.get("weekStart") ?? "";
   const statusFilter = new URL(request.url).searchParams.get("status") ?? "active";
@@ -103,7 +103,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "attendance", "update");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, schema);
   if (!parsed.success) return parsed.response;

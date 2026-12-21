@@ -17,5 +17,5 @@ async function ProtectedUsers() {
   const user = await readSession();
   if (!user) redirect("/login");
   if (user.role !== "admin") redirect("/dashboard");
-  return <UsersWorkspace displayName={user.displayName} />;
+  return <UsersWorkspace displayName={user.displayName} currentUserId={user.id} />;
 }

@@ -38,7 +38,7 @@ const enrollmentSchema = z.object({
 });
 
 export async function GET() {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "sunday_school");
   if ("response" in auth) return auth.response;
 
   try {
@@ -80,7 +80,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "sunday_school", "create");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, enrollmentSchema);
   if (!parsed.success) return parsed.response;

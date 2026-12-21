@@ -60,7 +60,7 @@ function fieldValue(
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "members", "create");
   if ("response" in auth) return auth.response;
 
   let formData: FormData;

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { MinistriesWorkspace } from "./workspace";
 
 export default function MinistriesPage() {
@@ -14,6 +15,12 @@ export default function MinistriesPage() {
 async function ProtectedMinistries() {
   const user = await readSession();
   if (!user) redirect("/login");
-  if (user.role === "member") redirect("/dashboard");
-  return <MinistriesWorkspace displayName={user.displayName} role={user.role} />;
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "ministries")) redirect("/dashboard");
+  return (
+    <MinistriesWorkspace
+      displayName={user.displayName}
+      role={user.role}
+      permissions={getSessionModuleActions(user).ministries}
+    />
+  );
 }

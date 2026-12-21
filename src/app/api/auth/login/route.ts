@@ -17,7 +17,7 @@ interface LoginUserRow extends RowDataPacket {
   is_active: number;
 }
 
-const DUMMY_PASSWORD_HASH = bcrypt.hash(randomBytes(32).toString("hex"), 12);
+const DUMMY_PASSWORD_HASH = bcrypt.hash(randomBytes(32).toString("hex"), 8);
 
 export async function POST(request: Request) {
   const ipLimit = await enforceRateLimit({
@@ -48,9 +48,12 @@ export async function POST(request: Request) {
   try {
     const identifier = parsed.data.identifier.trim().toLowerCase();
     const [rows] = await db.execute<LoginUserRow[]>(
-      `SELECT id, email, username, display_name, password_hash, role, is_active
+      `SELECT users.id, users.email, users.username, users.display_name,
+         users.password_hash, users.role, users.is_active
        FROM users
-       WHERE email = ? OR username = ?
+       INNER JOIN access_roles AS access_role
+         ON access_role.id = users.access_role_id AND access_role.is_active = 1
+       WHERE users.email = ? OR users.username = ?
        LIMIT 1`,
       [identifier, identifier],
     );

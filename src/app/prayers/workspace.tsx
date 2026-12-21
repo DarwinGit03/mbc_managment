@@ -8,6 +8,7 @@ import { LogoutButton } from "@/app/dashboard/logout-button";
 import { Pagination } from "../components/pagination";
 import { FeedbackToast, useConfirmDialog } from "../components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type PrayerComment = {
   id: number;
@@ -32,9 +33,17 @@ const statusStyle = {
   answered: "bg-emerald-50 text-emerald-800",
 };
 
-export function PrayersWorkspace({ displayName, role }: { displayName: string; role: Role }) {
+export function PrayersWorkspace({
+  displayName,
+  role,
+  permissions,
+}: {
+  displayName: string;
+  role: Role;
+  permissions: ModuleActionAccess;
+}) {
   const staff = role === "admin" || role === "leader";
-  const canManageStatus = role === "admin";
+  const canManageStatus = role === "admin" && permissions.update;
   const { confirm, dialog } = useConfirmDialog();
   const [requests, setRequests] = useState<Prayer[]>([]);
   const [message, setMessage] = useState("");
@@ -334,7 +343,7 @@ export function PrayersWorkspace({ displayName, role }: { displayName: string; r
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        {staff && (
+                        {staff && permissions.create && (
                           <span className="mb-2 inline-flex rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
                             {request.visibility === "public" ? "Public" : "Private"}
                           </span>
@@ -380,13 +389,15 @@ export function PrayersWorkspace({ displayName, role }: { displayName: string; r
                                 {comment.message}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => void removeComment(request, comment)}
-                              className="mt-2 shrink-0 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 sm:mt-0"
-                            >
-                              Remove comment
-                            </button>
+                            {staff && permissions.delete && (
+                              <button
+                                type="button"
+                                onClick={() => void removeComment(request, comment)}
+                                className="mt-2 shrink-0 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 sm:mt-0"
+                              >
+                                Remove comment
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>

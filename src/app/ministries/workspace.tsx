@@ -8,6 +8,7 @@ import { apiErrorMessage } from "@/lib/client/api-error";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import type { Role } from "@/lib/domain";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type MemberOption = { id: number; name: string };
 type Ministry = {
@@ -26,7 +27,15 @@ const inputClass =
   "w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-700";
 const blankForm: MinistryForm = { name: "", description: "", leaderId: "", memberIds: [] };
 
-export function MinistriesWorkspace({ displayName, role }: { displayName: string; role: Role }) {
+export function MinistriesWorkspace({
+  displayName,
+  role,
+  permissions,
+}: {
+  displayName: string;
+  role: Role;
+  permissions: ModuleActionAccess;
+}) {
   const [ministries, setMinistries] = useState<Ministry[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
   const [members, setMembers] = useState<MemberOption[]>([]);
@@ -266,15 +275,17 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
               Manage ministry rosters, heads, and church positions.
             </p>
           </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={startCreate}
-              className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white"
-            >
-              Add ministry
-            </button>
-          </div>
+          {permissions.create && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={startCreate}
+                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white"
+              >
+                Add ministry
+              </button>
+            </div>
+          )}
         </div>
         <FeedbackToast message={error} kind="error" onDismiss={() => setError("")} />
         <FeedbackToast message={notice} kind="success" onDismiss={() => setNotice("")} />
@@ -354,14 +365,16 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
                           >
                             View
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => startEdit(ministry)}
-                            className="px-2 py-1 font-medium text-emerald-800 hover:underline"
-                          >
-                            Edit
-                          </button>
-                          {role === "admin" && (
+                          {permissions.update && (
+                            <button
+                              type="button"
+                              onClick={() => startEdit(ministry)}
+                              className="px-2 py-1 font-medium text-emerald-800 hover:underline"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {role === "admin" && permissions.delete && (
                             <button
                               type="button"
                               onClick={() => void deleteMinistry(ministry)}
@@ -383,13 +396,15 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
             <p className="mt-1 text-sm text-stone-500">
               {positions.filter((position) => position.isActive).length} active titles
             </p>
-            <button
-              type="button"
-              onClick={() => setPositionDialog(true)}
-              className="mt-4 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50"
-            >
-              View and manage positions
-            </button>
+            {(permissions.create || permissions.update || permissions.delete) && (
+              <button
+                type="button"
+                onClick={() => setPositionDialog(true)}
+                className="mt-4 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50"
+              >
+                View and manage positions
+              </button>
+            )}
           </section>
         </section>
       </div>
@@ -470,15 +485,17 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
                     )}
                   </ul>
                 </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(selectedMinistry)}
-                    className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white"
-                  >
-                    Edit ministry
-                  </button>
-                </div>
+                {permissions.update && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(selectedMinistry)}
+                      className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white"
+                    >
+                      Edit ministry
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={(event) => void saveMinistry(event)} className="mt-5 space-y-4">
@@ -531,16 +548,18 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
                       Active members involved{" "}
                       <span className="text-stone-500">({form.memberIds.length})</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={toggleVisibleMembers}
-                      disabled={!visibleMembers.length}
-                      className="text-xs font-medium text-emerald-800 disabled:text-stone-400"
-                    >
-                      {selectedVisibleCount === visibleMembers.length && visibleMembers.length
-                        ? "Clear shown"
-                        : "Select all shown"}
-                    </button>
+                    {(dialog === "create" ? permissions.create : permissions.update) && (
+                      <button
+                        type="button"
+                        onClick={toggleVisibleMembers}
+                        disabled={!visibleMembers.length}
+                        className="text-xs font-medium text-emerald-800 disabled:text-stone-400"
+                      >
+                        {selectedVisibleCount === visibleMembers.length && visibleMembers.length
+                          ? "Clear shown"
+                          : "Select all shown"}
+                      </button>
+                    )}
                   </div>
                   <input
                     aria-label="Search active members for ministry"
@@ -629,20 +648,22 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
                 Close
               </button>
             </div>
-            <form onSubmit={(event) => void addPosition(event)} className="mt-5 flex gap-2">
-              <input
-                required
-                minLength={2}
-                maxLength={120}
-                className={inputClass}
-                value={positionName}
-                onChange={(event) => setPositionName(event.target.value)}
-                placeholder="New position"
-              />
-              <button className="shrink-0 rounded-xl bg-emerald-900 px-3 py-2.5 text-sm font-medium text-white">
-                Add
-              </button>
-            </form>
+            {permissions.create && (
+              <form onSubmit={(event) => void addPosition(event)} className="mt-5 flex gap-2">
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  className={inputClass}
+                  value={positionName}
+                  onChange={(event) => setPositionName(event.target.value)}
+                  placeholder="New position"
+                />
+                <button className="shrink-0 rounded-xl bg-emerald-900 px-3 py-2.5 text-sm font-medium text-white">
+                  Add
+                </button>
+              </form>
+            )}
             <div className="mt-4 space-y-2">
               {positions.map((position) => (
                 <div
@@ -654,7 +675,7 @@ export function MinistriesWorkspace({ displayName, role }: { displayName: string
                   >
                     {position.name}
                   </span>
-                  {role === "admin" && (
+                  {role === "admin" && permissions.delete && (
                     <button
                       onClick={() => void togglePosition(position)}
                       className="text-xs text-emerald-800"

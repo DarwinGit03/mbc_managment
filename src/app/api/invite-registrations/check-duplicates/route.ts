@@ -10,7 +10,7 @@ interface EventDateRow extends RowDataPacket {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invite_registrations");
   if ("response" in auth) return auth.response;
 
   const parsed = await parseJson(request, inviteRegistrationImportSchema);

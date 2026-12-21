@@ -1,7 +1,7 @@
 import type { ResultSetHeader } from "mysql2";
 import { EVENT_STATUS_TRANSITIONS } from "@/lib/domain";
 import { db } from "@/lib/db";
-import { findEvent, toSqlDateTime } from "@/lib/server/events";
+import { findEvent, synchronizeEventStatuses, toSqlDateTime } from "@/lib/server/events";
 import { requireSession } from "@/lib/server/session";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { eventUpdateSchema } from "@/lib/validation/event";
@@ -16,11 +16,12 @@ async function parseId(context: RouteContext) {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "events");
   if ("response" in auth) return auth.response;
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);
   try {
+    await synchronizeEventStatuses();
     const event = await findEvent(id);
     return event ? jsonOk({ event }) : jsonError("not_found", 404);
   } catch {
@@ -29,13 +30,14 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "events", "update");
   if ("response" in auth) return auth.response;
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);
   const parsed = await parseJson(request, eventUpdateSchema);
   if (!parsed.success) return parsed.response;
   try {
+    await synchronizeEventStatuses();
     const existing = await findEvent(id);
     if (!existing) return jsonError("not_found", 404);
     const changes = parsed.data;
@@ -85,6 +87,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       values,
     );
     void result;
+    await synchronizeEventStatuses();
     const updated = await findEvent(id);
     return updated ? jsonOk({ event: updated }) : jsonError("not_found", 404);
   } catch {
@@ -93,7 +96,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin"]);
+  const auth = await requireSession(["admin"], "events", "delete");
   if ("response" in auth) return auth.response;
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);

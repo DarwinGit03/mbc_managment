@@ -2,12 +2,18 @@ import type { ResultSetHeader } from "mysql2";
 import { db } from "@/lib/db";
 import { requireSession } from "@/lib/server/session";
 import { buildEventWhere } from "@/lib/server/event-query";
-import { eventColumns, toEvent, toSqlDateTime, type EventRow } from "@/lib/server/events";
+import {
+  eventColumns,
+  synchronizeEventStatuses,
+  toEvent,
+  toSqlDateTime,
+  type EventRow,
+} from "@/lib/server/events";
 import { jsonError, jsonOk, jsonValidationError, parseJson } from "@/lib/server/http";
 import { eventCreateSchema, eventListQuerySchema } from "@/lib/validation/event";
 
 export async function GET(request: Request) {
-  const auth = await requireSession();
+  const auth = await requireSession(undefined, "events");
   if ("response" in auth) return auth.response;
   const memberView = auth.user.role === "member";
   const url = new URL(request.url);
@@ -17,6 +23,7 @@ export async function GET(request: Request) {
   });
   if (!parsed.success) return jsonValidationError(parsed.error, "invalid_query");
   try {
+    await synchronizeEventStatuses();
     const where = buildEventWhere(parsed.data);
     const visibility = memberView ? "status IN ('upcoming', 'ongoing', 'completed')" : "";
     const sqlWhere = [visibility, where.sql.replace(/^WHERE\s*/, "")].filter(Boolean).join(" AND ");
@@ -31,7 +38,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "events", "create");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, eventCreateSchema);
   if (!parsed.success) return parsed.response;
@@ -51,6 +58,7 @@ export async function POST(request: Request) {
         event.isPublic ? 1 : 0,
       ],
     );
+    await synchronizeEventStatuses();
     const created = await db.execute<EventRow[]>(
       `SELECT ${eventColumns} FROM events WHERE id = ? LIMIT 1`,
       [result.insertId],

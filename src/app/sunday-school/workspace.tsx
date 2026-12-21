@@ -7,6 +7,7 @@ import { FeedbackToast } from "@/app/components/feedback";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import type { Role } from "@/lib/domain";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type Center = { id: number; name: string };
 type Student = {
@@ -109,10 +110,12 @@ export function SundaySchoolWorkspace({
   displayName,
   initialMonth,
   role,
+  permissions,
 }: {
   displayName: string;
   initialMonth?: string;
   role: Role;
+  permissions: ModuleActionAccess;
 }) {
   const [month, setMonth] = useState(initialMonth ?? monthToday);
   const [centers, setCenters] = useState<Center[]>([]);
@@ -671,7 +674,9 @@ export function SundaySchoolWorkspace({
                                   aria-label={`${studentName(student)} present on ${dateLabel(date, { year: "numeric" })}`}
                                   checked={checked}
                                   className="size-4 shrink-0 rounded border-stone-300"
-                                  disabled={date > today || savingDate === date}
+                                  disabled={
+                                    !permissions.update || date > today || savingDate === date
+                                  }
                                   onChange={(event) =>
                                     setPresent(date, student.id, event.target.checked)
                                   }
@@ -749,6 +754,7 @@ export function SundaySchoolWorkspace({
                               </span>
                               <button
                                 className="mt-2 rounded-lg bg-emerald-900 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                hidden={!permissions.update}
                                 disabled={
                                   loading ||
                                   savingDate === activeMobileWeek ||
@@ -788,7 +794,9 @@ export function SundaySchoolWorkspace({
                                     checked={checked}
                                     className="size-4 rounded border-stone-300"
                                     disabled={
-                                      activeMobileWeek > today || savingDate === activeMobileWeek
+                                      !permissions.update ||
+                                      activeMobileWeek > today ||
+                                      savingDate === activeMobileWeek
                                     }
                                     onChange={(event) =>
                                       setPresent(activeMobileWeek, student.id, event.target.checked)
@@ -849,6 +857,7 @@ export function SundaySchoolWorkspace({
                               </span>
                               <button
                                 className="mt-2 rounded-lg bg-emerald-900 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                hidden={!permissions.update}
                                 disabled={
                                   loading ||
                                   savingDate === date ||
@@ -889,7 +898,9 @@ export function SundaySchoolWorkspace({
                                       aria-label={`${studentName(student)} present on ${dateLabel(date, { year: "numeric" })}`}
                                       checked={checked}
                                       className="size-4 rounded border-stone-300"
-                                      disabled={date > today || savingDate === date}
+                                      disabled={
+                                        !permissions.update || date > today || savingDate === date
+                                      }
                                       onChange={(event) =>
                                         setPresent(date, student.id, event.target.checked)
                                       }

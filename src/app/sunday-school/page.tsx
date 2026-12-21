@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { SundaySchoolWorkspace } from "./workspace";
 
 export const instant = false;
@@ -31,13 +32,14 @@ export default async function SundaySchoolPage({
 async function ProtectedSundaySchool({ initialMonth }: { initialMonth?: string }) {
   const user = await readSession();
   if (!user) redirect("/login");
-  if (user.role === "member") redirect("/dashboard");
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "sunday_school")) redirect("/dashboard");
 
   return (
     <SundaySchoolWorkspace
       displayName={user.displayName}
       initialMonth={initialMonth}
       role={user.role}
+      permissions={getSessionModuleActions(user).sunday_school}
     />
   );
 }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { InviteRegistrationsWorkspace } from "./workspace";
 
 export default function InviteRegistrationsPage() {
@@ -20,7 +21,14 @@ export default function InviteRegistrationsPage() {
 async function ProtectedInviteRegistrations() {
   const user = await readSession();
   if (!user) redirect("/login");
-  if (user.role === "member") redirect("/dashboard");
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "invite_registrations"))
+    redirect("/dashboard");
 
-  return <InviteRegistrationsWorkspace displayName={user.displayName} role={user.role} />;
+  return (
+    <InviteRegistrationsWorkspace
+      displayName={user.displayName}
+      role={user.role}
+      permissions={getSessionModuleActions(user).invite_registrations}
+    />
+  );
 }

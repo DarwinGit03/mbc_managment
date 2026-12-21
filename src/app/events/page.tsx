@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { EventsWorkspace } from "./workspace";
 
 export default function EventsPage() {
@@ -20,11 +21,15 @@ export default function EventsPage() {
 async function ProtectedEvents() {
   const user = await readSession();
   if (!user) redirect("/login");
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "events")) redirect("/dashboard");
   return (
     <EventsWorkspace
       displayName={user.displayName}
       role={user.role}
-      readOnly={user.role === "member"}
+      readOnly={
+        user.role === "member" || !Object.values(getSessionModuleActions(user).events).some(Boolean)
+      }
+      permissions={getSessionModuleActions(user).events}
     />
   );
 }

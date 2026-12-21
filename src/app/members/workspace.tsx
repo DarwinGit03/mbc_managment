@@ -6,6 +6,7 @@ import { BrandLogo } from "@/app/components/brand-logo";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { MEMBER_STATUSES, type MemberStatus, type Role } from "@/lib/domain";
 import { apiErrorMessage } from "@/lib/client/api-error";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 import { Pagination, TABLE_PAGE_SIZE } from "../components/pagination";
 import { FeedbackToast, useConfirmDialog } from "../components/feedback";
 import { LogoutButton } from "../dashboard/logout-button";
@@ -30,7 +31,15 @@ const statusStyle: Record<MemberStatus, string> = {
   other: "bg-amber-50 text-amber-800",
 };
 
-export function MemberWorkspace({ displayName, role }: { displayName: string; role: Role }) {
+export function MemberWorkspace({
+  displayName,
+  role,
+  permissions,
+}: {
+  displayName: string;
+  role: Role;
+  permissions: ModuleActionAccess;
+}) {
   const [members, setMembers] = useState<MemberItem[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -174,21 +183,23 @@ export function MemberWorkspace({ displayName, role }: { displayName: string; ro
               Open a member profile to review or update their details.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setShowImport(true)}
-              className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
-            >
-              Upload member list
-            </button>
-            <Link
-              href="/members/new"
-              className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
-            >
-              + Add member
-            </Link>
-          </div>
+          {permissions.create && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowImport(true)}
+                className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+              >
+                Upload member list
+              </button>
+              <Link
+                href="/members/new"
+                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
+              >
+                + Add member
+              </Link>
+            </div>
+          )}
         </div>
         <section className="mt-8 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -289,12 +300,14 @@ export function MemberWorkspace({ displayName, role }: { displayName: string; ro
                                 : "Not recorded"}{" "}
                               · Added by {member.createdByName ?? "Not recorded"}
                             </p>
-                            <Link
-                              className="mt-1 inline-block text-xs font-medium text-emerald-800 hover:underline"
-                              href={`/members/${member.id}`}
-                            >
-                              Manage photo
-                            </Link>
+                            {permissions.update && (
+                              <Link
+                                className="mt-1 inline-block text-xs font-medium text-emerald-800 hover:underline"
+                                href={`/members/${member.id}`}
+                              >
+                                Manage photo
+                              </Link>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -319,9 +332,9 @@ export function MemberWorkspace({ displayName, role }: { displayName: string; ro
                           href={`/members/${member.id}`}
                           className="px-2 py-1 text-emerald-800 hover:underline"
                         >
-                          Open profile
+                          {permissions.update ? "Open profile" : "View profile"}
                         </Link>
-                        {role === "admin" && (
+                        {role === "admin" && permissions.delete && (
                           <button
                             onClick={() => void deleteMember(member)}
                             className="px-2 py-1 text-red-700 hover:underline"

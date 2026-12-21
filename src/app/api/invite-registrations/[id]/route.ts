@@ -10,7 +10,7 @@ const updateInviteSchema = inviteRegistrationSchema.extend({
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "update");
   if ("response" in auth) return auth.response;
 
   const { id: rawId } = await params;
@@ -18,6 +18,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!Number.isSafeInteger(id) || id < 1) return jsonError("invite_registration_not_found", 404);
   const parsed = await parseJson(request, updateInviteSchema);
   if (!parsed.success) return parsed.response;
+  if (parsed.data.mergeIntoId != null) {
+    const deleteAuth = await requireSession(["admin", "leader"], "invite_registrations", "delete");
+    if ("response" in deleteAuth) return deleteAuth.response;
+  }
 
   const connection = await db.getConnection();
   try {

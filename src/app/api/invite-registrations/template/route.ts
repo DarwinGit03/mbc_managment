@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 import { requireSession } from "@/lib/server/session";
 
 export async function GET() {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "invite_registrations");
   if ("response" in auth) return auth.response;
 
   const workbook = XLSX.utils.book_new();

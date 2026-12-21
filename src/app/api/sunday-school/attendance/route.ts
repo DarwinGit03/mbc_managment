@@ -40,7 +40,7 @@ function manilaToday() {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "sunday_school");
   if ("response" in auth) return auth.response;
 
   const month = new URL(request.url).searchParams.get("month") ?? "";
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "sunday_school", "update");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, saveSchema);
   if (!parsed.success) return parsed.response;

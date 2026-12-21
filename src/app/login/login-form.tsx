@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FeedbackToast } from "@/app/components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
@@ -85,6 +86,14 @@ export function LoginForm() {
         >
           {isSubmitting ? "Signing in…" : "Sign in securely"}
         </button>
+        <div className="text-right">
+          <Link
+            href="/forgot-password"
+            className="inline-flex min-h-10 items-center text-sm font-medium text-emerald-800 hover:text-emerald-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <p className="text-center text-xs leading-5 text-stone-500">
           Your session is protected with a secure, server-managed cookie.
         </p>

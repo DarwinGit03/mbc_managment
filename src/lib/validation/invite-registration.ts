@@ -73,8 +73,9 @@ export const inviteRegistrationImportSchema = z
   });
 
 const activityFields = {
-  activityType: z.enum(["event_invitation", "personal_follow_up"]),
+  activityType: z.enum(["event_invitation", "personal_follow_up", "discipleship"]),
   eventId: z.number().int().positive().nullable().optional(),
+  discipleshipActivityId: z.number().int().positive().nullable().optional(),
   activityName: z
     .string()
     .trim()
@@ -106,6 +107,13 @@ export const inviteActivitySchema = z.object(activityFields).superRefine((activi
       message: "Enter the follow-up activity, such as Bible study.",
     });
   }
+  if (activity.activityType === "discipleship" && !activity.discipleshipActivityId) {
+    context.addIssue({
+      code: "custom",
+      path: ["discipleshipActivityId"],
+      message: "Choose a discipleship activity.",
+    });
+  }
 });
 
 export const manualInviteRegistrationSchema = inviteRegistrationSchema
@@ -119,6 +127,13 @@ export const manualInviteRegistrationSchema = inviteRegistrationSchema
         code: "custom",
         path: ["activityName"],
         message: "Enter the follow-up activity, such as Bible study.",
+      });
+    }
+    if (record.activityType === "discipleship" && !record.discipleshipActivityId) {
+      context.addIssue({
+        code: "custom",
+        path: ["discipleshipActivityId"],
+        message: "Choose a discipleship activity.",
       });
     }
   });

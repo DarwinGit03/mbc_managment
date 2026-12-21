@@ -43,35 +43,35 @@ export default function Home() {
           </Link>
         </header>
 
-        <section className="grid gap-10 py-16 sm:py-20 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
-          <div>
+        <section className="grid gap-8 py-10 sm:py-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-14 lg:py-16">
+          <div className="py-2">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--brand)]">
               Welcome to {churchDetails.name}
             </p>
-            <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
+            <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl lg:text-[3.6rem]">
               A place to worship, grow, and find community.
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
               {churchDetails.about}
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-7 flex flex-col gap-3 min-[420px]:flex-row">
               <a
                 href="#upcoming-events"
-                className="rounded-xl bg-[var(--brand-button)] px-5 py-3 text-sm font-semibold text-white hover:bg-[var(--brand-hover)]"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand-button)] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
               >
                 See upcoming events
               </a>
               <a
                 href="#prayer-support"
-                className="rounded-xl border border-[#cbd5e5] bg-white px-5 py-3 text-sm font-semibold text-[var(--brand)] hover:bg-[#eef3fa]"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[#cbd5e5] bg-white px-5 py-3 text-sm font-semibold text-[var(--brand)] transition-colors hover:bg-[#eef3fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
               >
                 Request prayer
               </a>
             </div>
           </div>
 
-          <aside className="rounded-3xl border border-[#d8e1ef] bg-white p-6 shadow-sm sm:p-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#27377f]">
+          <aside className="rounded-3xl border border-[#d8e1ef] bg-white p-6 shadow-sm sm:p-7">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--brand)]">
               You are welcome here
             </p>
             <h2 className="mt-3 text-2xl font-semibold">Come as you are.</h2>
@@ -84,6 +84,42 @@ export default function Home() {
               <ChurchContactDetails />
             </div>
           </aside>
+        </section>
+
+        <section aria-labelledby="service-times-heading" className="pb-6 pt-2 sm:pb-10">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 id="service-times-heading" className="mt-1 text-xl font-semibold tracking-tight">
+                Service times
+              </h2>
+            </div>
+            <p className="text-xs text-stone-500">Everyone is welcome.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {["Sunday", "Wednesday"].map((day) => (
+              <div
+                key={day}
+                className="rounded-2xl border border-[#d8e1ef] bg-white p-4 shadow-sm sm:p-5"
+              >
+                <h3 className="text-sm font-semibold">{day}</h3>
+                <ul className="mt-3 grid gap-2 min-[420px]:grid-cols-2">
+                  {churchDetails.services
+                    .filter((service) => service.day === day)
+                    .map((service) => (
+                      <li
+                        key={service.name}
+                        className="flex min-h-14 items-center justify-between gap-3 rounded-xl bg-[#f5f7fb] px-3 py-2"
+                      >
+                        <span className="text-sm font-medium">{service.name}</span>
+                        <time className="shrink-0 text-xs font-semibold text-[var(--brand)]">
+                          {service.time}
+                        </time>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </section>
 
         <section id="upcoming-events" className="scroll-mt-8 py-10">
@@ -247,7 +283,27 @@ function ChurchContactDetails({ alignRight = false }: { alignRight?: boolean }) 
 
   return (
     <div className={className}>
-      {churchDetails.location && <p>{churchDetails.location}</p>}
+      {churchDetails.location && (
+        <p>
+          <span className="font-medium text-stone-700">Address: </span>
+          {churchDetails.location}
+        </p>
+      )}
+      {churchDetails.location && (
+        <p>
+          <a
+            className="inline-flex min-h-10 items-center rounded-lg border border-[#cbd5e5] px-3 text-xs font-semibold text-[var(--brand)] transition-colors hover:bg-[#eef3fa] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)]"
+            href={churchDetails.directions}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Get directions{" "}
+            <span className="ml-1" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        </p>
+      )}
       {churchDetails.contactPerson && <p>Contact: {churchDetails.contactPerson}</p>}
       {churchDetails.phone && phoneLink && (
         <p>
@@ -278,8 +334,9 @@ function ChurchContactDetails({ alignRight = false }: { alignRight?: boolean }) 
             href={churchDetails.facebook}
             target="_blank"
             rel="noreferrer"
+            aria-label={`${churchDetails.name} on Facebook (opens in a new tab)`}
           >
-            Church page
+            Visit page <span aria-hidden="true">↗</span>
           </a>
         </p>
       )}

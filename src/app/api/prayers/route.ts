@@ -32,7 +32,7 @@ const columns = `p.id, p.user_id,
   p.message, p.status, p.visibility, p.created_at`;
 
 export async function GET(request: Request) {
-  const auth = await requireSession();
+  const auth = await requireSession(undefined, "prayers");
   if ("response" in auth) return auth.response;
   const url = new URL(request.url);
   const parsedQuery = prayerListQuerySchema.safeParse({
@@ -121,7 +121,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession();
+  const auth = await requireSession(undefined, "prayers", "create");
   if ("response" in auth) return auth.response;
   const ipLimit = await enforceRateLimit({
     scope: "prayer-ip",

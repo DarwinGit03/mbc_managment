@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:login-concurrency": "node scripts/test-login-concurrency.mjs",
     "user:create": "node scripts/create-user.mjs",
     "format": "prettier --write src scripts *.ts *.mjs",
     "format:check": "prettier --check src scripts *.ts *.mjs"

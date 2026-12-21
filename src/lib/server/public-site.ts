@@ -1,6 +1,7 @@
 import type { RowDataPacket } from "mysql2";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
+import { synchronizeEventStatuses } from "@/lib/server/events";
 
 export type PublicEvent = {
   id: number;
@@ -18,6 +19,7 @@ export async function getUpcomingPublicEvents(): Promise<PublicEvent[] | null> {
   await connection();
 
   try {
+    await synchronizeEventStatuses();
     const [rows] = await db.execute<PublicEventRow[]>(
       `SELECT id, title, description,
               DATE_FORMAT(starts_at, '%Y-%m-%dT%H:%i:%s.000Z') AS startsAt,
@@ -117,10 +119,20 @@ export const churchDetails = {
   about:
     process.env.CHURCH_ABOUT?.trim() ||
     "A church community gathering to worship, grow in faith, and care for one another.",
-  location: process.env.CHURCH_LOCATION?.trim() || null,
+  location:
+    process.env.CHURCH_LOCATION?.trim() ||
+    "Block 9 Lot 22 St. John Corner St. Peter Sts., King David Subdivision, Burgos, Rodriguez, Philippines, 1860",
   contactPerson: process.env.CHURCH_CONTACT_PERSON?.trim() || null,
   phone: process.env.CHURCH_CONTACT_PHONE?.trim() || null,
   website: safeWebUrl(process.env.CHURCH_WEBSITE),
-  facebook: safeWebUrl(process.env.CHURCH_FACEBOOK_URL),
+  facebook: safeWebUrl(process.env.CHURCH_FACEBOOK_URL) || "https://www.facebook.com/mbc.montalban",
+  directions: "https://www.google.com/maps?q=14.76024,121.21249",
+  services: [
+    { day: "Sunday", name: "Sunday School", time: "8:00 AM" },
+    { day: "Sunday", name: "Worship Service", time: "9:30 AM" },
+    { day: "Sunday", name: "Youth Ministry", time: "12:45 PM" },
+    { day: "Sunday", name: "Gospel Hour", time: "5:00 PM" },
+    { day: "Wednesday", name: "Prayer Meeting", time: "6:30 PM" },
+  ],
   prayerTeam: process.env.CHURCH_PRAYER_TEAM?.trim() || "Church prayer team",
 };

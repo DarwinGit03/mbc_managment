@@ -15,7 +15,7 @@ async function parseId(context: RouteContext): Promise<number | null> {
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "events", "update");
   if ("response" in auth) return auth.response;
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);
@@ -49,7 +49,7 @@ export async function POST(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "events", "update");
   if ("response" in auth) return auth.response;
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);

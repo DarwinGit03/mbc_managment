@@ -15,7 +15,7 @@ const ministrySchema = z.object({
 });
 
 export async function GET() {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "ministries");
   if ("response" in auth) return auth.response;
   try {
     const [[ministries], [positions], [members], [membershipRows]] = await Promise.all([
@@ -81,7 +81,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "ministries", "create");
   if ("response" in auth) return auth.response;
   const parsed = await parseJson(request, ministrySchema);
   if (!parsed.success) return parsed.response;

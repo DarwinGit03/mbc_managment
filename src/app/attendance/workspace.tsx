@@ -7,7 +7,10 @@ import { MEMBER_STATUSES, type MemberStatus, type MeetingType, type Role } from 
 import { apiErrorMessage } from "@/lib/client/api-error";
 import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
+import { SearchableSelect } from "@/app/components/searchable-select";
 import { LogoutButton } from "@/app/dashboard/logout-button";
+import { uppercaseText } from "@/lib/text-format";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type RosterMember = {
   id: number;
@@ -35,11 +38,13 @@ type MonitoringMember = {
 };
 type Followup = {
   id: number;
+  shepherdingTypeName: string | null;
   actionNote: string;
   nextFollowUpDate: string | null;
   createdByName: string;
   createdAt: string;
 };
+type ShepherdingType = { id: number; name: string };
 type WeekAttendancePayload = {
   members: RosterMember[];
   activeMemberCount: number;
@@ -106,7 +111,15 @@ function formatServiceDate(date: string) {
   }).format(new Date(`${date}T12:00:00+08:00`));
 }
 
-export function AttendanceWorkspace({ displayName, role }: { displayName: string; role: Role }) {
+export function AttendanceWorkspace({
+  displayName,
+  role,
+  permissions,
+}: {
+  displayName: string;
+  role: Role;
+  permissions: ModuleActionAccess;
+}) {
   const [today] = useState(() => dateInManila());
   const [tab, setTab] = useState<"rollcall" | "monitoring">("rollcall");
   const [weekStart, setWeekStart] = useState(() => mondayOfWeek(dateInManila()));
@@ -133,6 +146,10 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
   const [notice, setNotice] = useState("");
   const [followupMember, setFollowupMember] = useState<MonitoringMember | null>(null);
   const [followups, setFollowups] = useState<Followup[]>([]);
+  const [shepherdingTypes, setShepherdingTypes] = useState<ShepherdingType[]>([]);
+  const [shepherdingTypeId, setShepherdingTypeId] = useState("");
+  const [showShepherdingTypeManager, setShowShepherdingTypeManager] = useState(false);
+  const [savingShepherdingType, setSavingShepherdingType] = useState(false);
   const [followupNote, setFollowupNote] = useState("");
   const [nextFollowUpDate, setNextFollowUpDate] = useState("");
   const [followupBusy, setFollowupBusy] = useState(false);
@@ -287,15 +304,31 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
   async function openFollowup(member: MonitoringMember) {
     setFollowupMember(member);
     setFollowups([]);
+    setShepherdingTypes([]);
+    setShepherdingTypeId("");
     setFollowupNote("");
     setNextFollowUpDate("");
     setFollowupError("");
     setFollowupLoading(true);
     try {
-      const response = await fetch(`/api/members/${member.id}/followups`, { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not load follow-up history."));
-      setFollowups(data.followups as Followup[]);
+      const [followupsResponse, typesResponse] = await Promise.all([
+        fetch(`/api/members/${member.id}/followups`, { cache: "no-store" }),
+        fetch("/api/shepherding-types", { cache: "no-store" }),
+      ]);
+      const [followupsData, typesData] = await Promise.all([
+        followupsResponse.json(),
+        typesResponse.json(),
+      ]);
+      if (!followupsResponse.ok) {
+        throw new Error(apiErrorMessage(followupsData, "Could not load follow-up history."));
+      }
+      if (!typesResponse.ok) {
+        throw new Error(apiErrorMessage(typesData, "Could not load shepherding types."));
+      }
+      const loadedTypes = typesData.shepherdingTypes as ShepherdingType[];
+      setFollowups(followupsData.followups as Followup[]);
+      setShepherdingTypes(loadedTypes);
+      setShepherdingTypeId("");
     } catch (cause) {
       setFollowupError(
         cause instanceof Error ? cause.message : "Could not load follow-up history.",
@@ -315,7 +348,11 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
       const response = await fetch(`/api/members/${followupMember.id}/followups`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ actionNote: followupNote, nextFollowUpDate }),
+        body: JSON.stringify({
+          shepherdingTypeId: shepherdingTypeId ? Number(shepherdingTypeId) : null,
+          actionNote: followupNote,
+          nextFollowUpDate,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not save the follow-up."));
@@ -335,6 +372,71 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
       setFollowupError(cause instanceof Error ? cause.message : "Could not save the follow-up.");
     } finally {
       setFollowupBusy(false);
+    }
+  }
+
+  async function addShepherdingType(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (role !== "admin") return;
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const name = String(form.get("name") ?? "").trim();
+    if (!name) return;
+
+    setSavingShepherdingType(true);
+    setFollowupError("");
+    try {
+      const response = await fetch("/api/shepherding-types", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not add the shepherding type."));
+      }
+      const added = { id: Number(data.id), name: String(data.name) };
+      setShepherdingTypes((current) =>
+        [...current, added].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setShepherdingTypeId(String(added.id));
+      setNotice("Shepherding type added.");
+      formElement.reset();
+    } catch (cause) {
+      setFollowupError(
+        cause instanceof Error ? cause.message : "Could not add the shepherding type.",
+      );
+    } finally {
+      setSavingShepherdingType(false);
+    }
+  }
+
+  async function removeShepherdingType(type: ShepherdingType) {
+    if (role !== "admin") return;
+    if (
+      !(await confirmation.confirm({
+        title: "Remove this shepherding type?",
+        message: `Remove ${type.name} from the available types? Existing follow-up history will keep its saved type name.`,
+        confirmLabel: "Remove type",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/shepherding-types/${type.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not remove the shepherding type."));
+      }
+      setShepherdingTypes((current) => current.filter((item) => item.id !== type.id));
+      if (shepherdingTypeId === String(type.id)) setShepherdingTypeId("");
+      setNotice("Shepherding type removed.");
+    } catch (cause) {
+      setFollowupError(
+        cause instanceof Error ? cause.message : "Could not remove the shepherding type.",
+      );
     }
   }
 
@@ -517,6 +619,7 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
                       type="checkbox"
                       className="size-4 accent-emerald-800"
                       checked={selectedServices[key]}
+                      disabled={!permissions.update}
                       onChange={(event) =>
                         setSelectedServices((current) => ({
                           ...current,
@@ -591,7 +694,7 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
                         <input
                           aria-label={`Mark ${member.first_name} ${member.last_name} present for ${label}`}
                           type="checkbox"
-                          disabled={member.status !== "active"}
+                          disabled={!permissions.update || member.status !== "active"}
                           className="size-4 accent-emerald-800"
                           checked={checked.has(member.id)}
                           onChange={(event) =>
@@ -617,32 +720,34 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
                 {activeRoster.filter((member) => gospelPresent.has(member.id)).length} GH{" "}
                 <span className="text-stone-400">/</span> {activeRoster.length} active members
               </p>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-                <button
-                  disabled={
-                    busy || loading || (statusFilter !== "active" && statusFilter !== "all")
-                  }
-                  onClick={() => void save(false)}
-                  className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-medium text-stone-700 disabled:opacity-50 sm:px-4"
-                >
-                  {hasSelectedFinalizedSession(sessionStatuses, selectedServices)
-                    ? "Save correction as draft"
-                    : "Save draft"}
-                </button>
-                <button
-                  disabled={
-                    busy || loading || (statusFilter !== "active" && statusFilter !== "all")
-                  }
-                  onClick={() => void save(true)}
-                  className="rounded-xl bg-emerald-900 px-3 py-2.5 text-sm font-medium text-white disabled:opacity-50 sm:px-4"
-                >
-                  {busy
-                    ? "Saving..."
-                    : hasSelectedFinalizedSession(sessionStatuses, selectedServices)
-                      ? "Save finalized correction"
-                      : "Finalize selected"}
-                </button>
-              </div>
+              {permissions.update && (
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                  <button
+                    disabled={
+                      busy || loading || (statusFilter !== "active" && statusFilter !== "all")
+                    }
+                    onClick={() => void save(false)}
+                    className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-medium text-stone-700 disabled:opacity-50 sm:px-4"
+                  >
+                    {hasSelectedFinalizedSession(sessionStatuses, selectedServices)
+                      ? "Save correction as draft"
+                      : "Save draft"}
+                  </button>
+                  <button
+                    disabled={
+                      busy || loading || (statusFilter !== "active" && statusFilter !== "all")
+                    }
+                    onClick={() => void save(true)}
+                    className="rounded-xl bg-emerald-900 px-3 py-2.5 text-sm font-medium text-white disabled:opacity-50 sm:px-4"
+                  >
+                    {busy
+                      ? "Saving..."
+                      : hasSelectedFinalizedSession(sessionStatuses, selectedServices)
+                        ? "Save finalized correction"
+                        : "Finalize selected"}
+                  </button>
+                </div>
+              )}
             </div>
             <p className="mt-4 rounded-xl bg-stone-50 p-3 text-xs leading-5 text-stone-600">
               Finalize selected services when ready. Unmarked active members count as absent only
@@ -691,31 +796,39 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
                     <tr key={member.id}>
                       <td className="min-w-[190px] py-4 pr-4">
                         <div>
-                          <Link
-                            className="font-medium text-emerald-900 hover:underline"
-                            href={`/members/${member.id}`}
-                          >
-                            {member.preferredName || member.firstName} {member.lastName}
-                          </Link>
+                          {!permissions.update ? (
+                            <span className="font-medium text-emerald-900">
+                              {member.preferredName || member.firstName} {member.lastName}
+                            </span>
+                          ) : (
+                            <Link
+                              className="font-medium text-emerald-900 hover:underline"
+                              href={`/members/${member.id}`}
+                            >
+                              {member.preferredName || member.firstName} {member.lastName}
+                            </Link>
+                          )}
                           <span className="ml-2 inline-flex rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-medium capitalize text-stone-600">
                             {member.status}
                           </span>
                         </div>
                       </td>
                       <td className="px-3 py-4">
-                        <button
-                          type="button"
-                          onClick={() => void openFollowup(member)}
-                          className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="grid size-4 place-items-center rounded-full bg-emerald-800 text-sm leading-none text-white"
+                        {permissions.create && (
+                          <button
+                            type="button"
+                            onClick={() => void openFollowup(member)}
+                            className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
                           >
-                            +
-                          </span>
-                          <span>Follow up</span>
-                        </button>
+                            <span
+                              aria-hidden="true"
+                              className="grid size-4 place-items-center rounded-full bg-emerald-800 text-sm leading-none text-white"
+                            >
+                              +
+                            </span>
+                            <span>Follow up</span>
+                          </button>
+                        )}
                         <span className="mt-1 block whitespace-nowrap text-xs text-stone-500">
                           {member.lastFollowUpDate
                             ? `Last follow-up: ${displayDate(member.lastFollowUpDate)}`
@@ -802,6 +915,36 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
             >
               <label className="sm:col-span-2">
                 <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                  Shepherding type (optional)
+                </span>
+                <SearchableSelect
+                  options={shepherdingTypes.map((type) => ({
+                    value: String(type.id),
+                    label: type.name,
+                  }))}
+                  value={shepherdingTypeId}
+                  onChange={setShepherdingTypeId}
+                  placeholder="Choose a shepherding type (optional)"
+                  inputClassName={`${inputClass} w-full`}
+                  disabled={followupLoading || shepherdingTypes.length === 0}
+                />
+                {shepherdingTypes.length === 0 ? (
+                  <span className="mt-1 block text-xs text-amber-800">
+                    No shepherding types are available. You can still record a follow-up.
+                  </span>
+                ) : null}
+                {role === "admin" && permissions.create && (
+                  <button
+                    type="button"
+                    onClick={() => setShowShepherdingTypeManager(true)}
+                    className="mt-2 text-sm font-semibold text-emerald-800 hover:underline"
+                  >
+                    Add or manage shepherding types
+                  </button>
+                )}
+              </label>
+              <label className="sm:col-span-2">
+                <span className="mb-1.5 block text-sm font-medium text-stone-700">
                   Action taken *
                 </span>
                 <textarea
@@ -847,14 +990,21 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
                 followups.map((item) => (
                   <article key={item.id} className="rounded-xl border border-stone-200 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-stone-500">
-                        {new Intl.DateTimeFormat("en-PH", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                          timeZone: "Asia/Manila",
-                        }).format(new Date(item.createdAt))}{" "}
-                        - {item.createdByName}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {item.shepherdingTypeName && (
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+                            {item.shepherdingTypeName}
+                          </span>
+                        )}
+                        <p className="text-xs font-medium text-stone-500">
+                          {new Intl.DateTimeFormat("en-PH", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                            timeZone: "Asia/Manila",
+                          }).format(new Date(item.createdAt))}{" "}
+                          - {item.createdByName}
+                        </p>
+                      </div>
                       {item.nextFollowUpDate && (
                         <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
                           Next follow-up:{" "}
@@ -875,6 +1025,105 @@ export function AttendanceWorkspace({ displayName, role }: { displayName: string
           </section>
         </div>
       )}
+      {showShepherdingTypeManager &&
+        role === "admin" &&
+        (permissions.create || permissions.delete) && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/55 p-4"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !savingShepherdingType) {
+                setShowShepherdingTypeManager(false);
+              }
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="shepherding-types-title"
+              className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
+                    Member care
+                  </p>
+                  <h2 id="shepherding-types-title" className="mt-1 text-xl font-semibold">
+                    Shepherding types
+                  </h2>
+                  <p className="mt-1 text-sm text-stone-500">
+                    Manage the categories used to organize member follow-up history.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingShepherdingType}
+                  onClick={() => setShowShepherdingTypeManager(false)}
+                  className="rounded-lg px-2 py-1 text-sm text-stone-500 hover:bg-stone-100 disabled:opacity-50"
+                >
+                  Close
+                </button>
+              </div>
+              {permissions.create && (
+                <form
+                  onSubmit={addShepherdingType}
+                  className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end"
+                >
+                  <label className="min-w-0 flex-1">
+                    <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                      New shepherding type
+                    </span>
+                    <input
+                      autoCapitalize="characters"
+                      className={`${inputClass} w-full`}
+                      maxLength={120}
+                      name="name"
+                      onChange={(event) => {
+                        event.currentTarget.value = uppercaseText(event.currentTarget.value);
+                      }}
+                      placeholder="e.g. HOME VISIT"
+                      required
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={savingShepherdingType}
+                    className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {savingShepherdingType ? "Adding..." : "Add type"}
+                  </button>
+                </form>
+              )}
+              <div className="mt-6">
+                <h3 className="text-sm font-semibold">Available types</h3>
+                {shepherdingTypes.length ? (
+                  <ul className="mt-2 divide-y divide-stone-100 rounded-xl border border-stone-200">
+                    {shepherdingTypes.map((type) => (
+                      <li
+                        key={type.id}
+                        className="flex items-center justify-between gap-3 px-3 py-2.5"
+                      >
+                        <span className="text-sm font-medium">{type.name}</span>
+                        {permissions.delete && (
+                          <button
+                            type="button"
+                            onClick={() => void removeShepherdingType(type)}
+                            className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-800 hover:bg-red-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 rounded-xl bg-stone-50 px-3 py-4 text-sm text-stone-500">
+                    No shepherding types yet. Add one above to use it in member follow-ups.
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
     </main>
   );
 }

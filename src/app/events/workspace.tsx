@@ -14,6 +14,7 @@ import { Pagination, TABLE_PAGE_SIZE } from "../components/pagination";
 import { FeedbackToast, useConfirmDialog } from "../components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import { LogoutButton } from "../dashboard/logout-button";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type EventItem = {
   id: number;
@@ -63,10 +64,12 @@ export function EventsWorkspace({
   displayName,
   role,
   readOnly = false,
+  permissions,
 }: {
   displayName: string;
   role: Role;
   readOnly?: boolean;
+  permissions: ModuleActionAccess;
 }) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [query, setQuery] = useState("");
@@ -110,6 +113,13 @@ export function EventsWorkspace({
       void loadEvents();
     }, 0);
     return () => window.clearTimeout(timer);
+  }, [loadEvents]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void loadEvents();
+    }, 60_000);
+    return () => window.clearInterval(timer);
   }, [loadEvents]);
 
   function openForm(event?: EventItem) {
@@ -246,7 +256,7 @@ export function EventsWorkspace({
                 : "Plan dates, locations, and event progress."}
             </p>
           </div>
-          {!readOnly && (
+          {!readOnly && permissions.create && (
             <button
               onClick={() => openForm()}
               className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
@@ -276,7 +286,7 @@ export function EventsWorkspace({
               }}
               className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm sm:w-44"
             >
-              <option value="">All statuses</option>
+              <option value="">All Statuses</option>
               {EVENT_STATUSES.filter(
                 (s) => !readOnly || ["upcoming", "ongoing", "completed"].includes(s),
               ).map((s) => (
@@ -286,107 +296,177 @@ export function EventsWorkspace({
               ))}
             </select>
           </div>
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {loading ? (
-              <p className="py-12 text-center text-sm text-stone-500 md:col-span-2">
-                Loading events…
-              </p>
-            ) : events.length === 0 ? (
-              <div className="py-12 text-center md:col-span-2">
-                <p className="font-medium">No events found</p>
-                <p className="mt-1 text-sm text-stone-500">
-                  Create an event or adjust your search.
-                </p>
-              </div>
-            ) : (
-              pageEvents.map((event) => (
-                <article key={event.id} className="rounded-xl border border-stone-200 p-5">
-                  {event.imageUrl && (
-                    <div className="mb-4 rounded-lg bg-stone-50 p-2">
-                      <Image
-                        src={event.imageUrl}
-                        alt={`${event.title} event poster`}
-                        width={1280}
-                        height={900}
-                        sizes="(max-width: 768px) 100vw, 50vw"
-                        className="mx-auto h-auto max-h-80 w-auto max-w-full object-contain"
-                      />
-                      <div className="mt-2 flex flex-wrap gap-4 text-sm font-medium text-emerald-800">
-                        <a
-                          href={event.imageUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:underline"
-                        >
-                          View full poster
-                        </a>
-                        <a href={event.imageUrl} download className="hover:underline">
-                          Download poster
-                        </a>
-                      </div>
-                    </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-900">
+              {events.length} matching events
+            </span>
+            {EVENT_STATUSES.map((status) => {
+              const count = events.filter((event) => event.status === status).length;
+              if (!count) return null;
+              return (
+                <span
+                  key={status}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${badge[status]}`}
+                >
+                  {count} {status}
+                </span>
+              );
+            })}
+          </div>
+          <div className="mt-5 overflow-x-auto rounded-xl border border-stone-200">
+            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+              <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Event</th>
+                  <th className="px-4 py-3 font-semibold">Date and time</th>
+                  <th className="px-4 py-3 font-semibold">Location</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Sharing</th>
+                  {!readOnly && (permissions.update || permissions.delete) && (
+                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
                   )}
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="font-semibold">{event.title}</h2>
-                      <p className="mt-1 text-sm text-stone-500">
-                        {new Date(event.startsAt).toLocaleString([], {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                        {event.endsAt && (
-                          <>
-                            {" "}
-                            – {new Date(event.endsAt).toLocaleString([], { timeStyle: "short" })}
-                          </>
-                        )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={readOnly || (!permissions.update && !permissions.delete) ? 5 : 6}
+                      className="px-4 py-12 text-center text-stone-500"
+                    >
+                      Loading events…
+                    </td>
+                  </tr>
+                ) : events.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={readOnly || (!permissions.update && !permissions.delete) ? 5 : 6}
+                      className="px-4 py-12 text-center"
+                    >
+                      <p className="font-medium">No events found</p>
+                      <p className="mt-1 text-stone-500">
+                        Create an event or adjust your search and status filters.
                       </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium capitalize ${badge[event.status]}`}
+                    </td>
+                  </tr>
+                ) : (
+                  pageEvents.map((event) => (
+                    <tr
+                      key={event.id}
+                      className="align-middle transition-colors hover:bg-stone-50/70"
                     >
-                      {event.status}
-                    </span>
-                  </div>
-                  {event.location && (
-                    <p className="mt-3 text-sm text-emerald-800">⌖ {event.location}</p>
-                  )}
-                  {event.registrationUrl && (
-                    <a
-                      href={event.registrationUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-3 inline-flex rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-                    >
-                      Register for this event
-                    </a>
-                  )}
-                  {event.description && (
-                    <p className="mt-3 line-clamp-2 text-sm leading-6 text-stone-500">
-                      {event.description}
-                    </p>
-                  )}
-                  {!readOnly && (
-                    <div className="mt-4 flex items-center gap-2 border-t border-stone-100 pt-3">
-                      <button
-                        onClick={() => openForm(event)}
-                        className="text-sm font-medium text-emerald-800 hover:underline"
-                      >
-                        Edit
-                      </button>
-                      {role === "admin" && (
-                        <button
-                          onClick={() => void remove(event)}
-                          className="text-sm text-red-700 hover:underline"
+                      <td className="max-w-[360px] px-4 py-3">
+                        <div className="flex items-start gap-3">
+                          {event.imageUrl ? (
+                            <a
+                              href={event.imageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`View poster for ${event.title}`}
+                              className="shrink-0"
+                            >
+                              <Image
+                                src={event.imageUrl}
+                                alt={`${event.title} event poster`}
+                                width={80}
+                                height={64}
+                                className="size-12 rounded-lg border border-stone-200 bg-stone-50 object-contain"
+                              />
+                            </a>
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className="grid size-12 shrink-0 place-items-center rounded-lg bg-stone-100 text-xs font-semibold text-stone-500"
+                            >
+                              Event
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-medium text-stone-900">{event.title}</p>
+                            {event.description && (
+                              <p className="mt-1 line-clamp-2 text-xs leading-5 text-stone-500">
+                                {event.description}
+                              </p>
+                            )}
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-emerald-800">
+                              {event.imageUrl && (
+                                <a href={event.imageUrl} download className="hover:underline">
+                                  Download poster
+                                </a>
+                              )}
+                              {event.registrationUrl && (
+                                <a
+                                  href={event.registrationUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="hover:underline"
+                                >
+                                  Registration link
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p>
+                          {new Date(event.startsAt).toLocaleString([], {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </p>
+                        {event.endsAt ? (
+                          <p className="mt-1 text-xs text-stone-500">
+                            Until{" "}
+                            {new Date(event.endsAt).toLocaleString([], {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-xs text-stone-500">Ends at the end of the date</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">{event.location || "Not recorded"}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium capitalize ${badge[event.status]}`}
                         >
-                          Delete
-                        </button>
+                          {event.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="text-xs font-medium text-stone-600">
+                          {event.isPublic ? "Public" : "Internal"}
+                        </span>
+                      </td>
+                      {!readOnly && (permissions.update || permissions.delete) && (
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-wrap justify-end gap-3">
+                            {permissions.update && (
+                              <button
+                                onClick={() => openForm(event)}
+                                className="font-medium text-emerald-800 hover:underline"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {role === "admin" && permissions.delete && (
+                              <button
+                                onClick={() => void remove(event)}
+                                className="text-red-700 hover:underline"
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
                       )}
-                    </div>
-                  )}
-                </article>
-              ))
-            )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
           <Pagination
             currentPage={currentPage}
@@ -398,7 +478,7 @@ export function EventsWorkspace({
       </div>
       {formOpen && (
         <div
-          className="fixed inset-0 z-20 grid place-items-center bg-stone-950/40 p-4"
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/50 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) setFormOpen(false);
           }}
@@ -407,9 +487,9 @@ export function EventsWorkspace({
             role="dialog"
             aria-modal="true"
             aria-labelledby="event-form-title"
-            className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
           >
-            <div className="flex items-start justify-between">
+            <div className="sticky top-0 z-10 -mx-6 -mt-6 mb-5 flex items-start justify-between border-b border-stone-100 bg-white px-6 pb-4 pt-6">
               <div>
                 <h2 id="event-form-title" className="text-xl font-semibold">
                   {editing ? "Edit event" : "Create an event"}
@@ -546,6 +626,11 @@ export function EventsWorkspace({
                     </option>
                   ))}
                 </select>
+                <span className="mt-1 block text-xs text-stone-500">
+                  Upcoming events become ongoing on their scheduled date. Events with an end time
+                  become completed when that time passes; without one, they complete after the
+                  scheduled date.
+                </span>
               </label>
               <label className="flex items-start gap-3 rounded-xl border border-stone-200 p-3">
                 <input
@@ -561,7 +646,7 @@ export function EventsWorkspace({
                   </span>
                 </span>
               </label>
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="sticky bottom-0 -mx-3 flex justify-end gap-3 border-t border-stone-100 bg-white px-3 py-4">
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}

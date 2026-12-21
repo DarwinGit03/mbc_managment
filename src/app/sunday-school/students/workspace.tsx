@@ -10,6 +10,7 @@ import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import { uppercaseText } from "@/lib/text-format";
 import type { Role } from "@/lib/domain";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type Center = { id: number; name: string };
 type Student = {
@@ -49,15 +50,20 @@ function displayBirthday(birthday: string | null) {
 export function SundaySchoolStudentsWorkspace({
   displayName,
   role,
+  permissions,
 }: {
   displayName: string;
   role: Role;
+  permissions: ModuleActionAccess;
 }) {
   const [centers, setCenters] = useState<Center[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [search, setSearch] = useState("");
   const [centerFilter, setCenterFilter] = useState("all");
   const [showEnrollment, setShowEnrollment] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
   const [showCenterForm, setShowCenterForm] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
@@ -136,6 +142,52 @@ export function SundaySchoolStudentsWorkspace({
       setError(cause instanceof Error ? cause.message : "Could not enroll student.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  function downloadEnrollmentTemplate() {
+    const content = [
+      "First name,Last name,Center,Birthday,Contact person,Contact number",
+      "JANE,DOE,EMMAUS,2015-01-15,MARY DOE,09123456789",
+    ].join("\r\n");
+    const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "sunday-school-enrollment-template.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importStudents(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!importFile) {
+      setError("Choose an Excel or CSV file to upload.");
+      return;
+    }
+
+    setImporting(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.set("file", importFile);
+      const response = await fetch("/api/sunday-school/import", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not import Sunday School enrollments."));
+      }
+      setShowImport(false);
+      setImportFile(null);
+      setNotice(`${data.imported} students were enrolled successfully.`);
+      await loadDirectory();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not import Sunday School enrollments.",
+      );
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -303,22 +355,31 @@ export function SundaySchoolStudentsWorkspace({
               Keep student, center, and guardian contact information together.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
-              onClick={() => setShowCenterForm(true)}
-              type="button"
-            >
-              Add center
-            </button>
-            <button
-              className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white"
-              onClick={() => setShowEnrollment((open) => !open)}
-              type="button"
-            >
-              {showEnrollment ? "Close form" : "Enroll student"}
-            </button>
-          </div>
+          {permissions.create && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                onClick={() => setShowImport(true)}
+                type="button"
+              >
+                Upload student list
+              </button>
+              <button
+                className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                onClick={() => setShowCenterForm(true)}
+                type="button"
+              >
+                Add center
+              </button>
+              <button
+                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white"
+                onClick={() => setShowEnrollment((open) => !open)}
+                type="button"
+              >
+                {showEnrollment ? "Close form" : "Enroll student"}
+              </button>
+            </div>
+          )}
         </div>
 
         {error && (
@@ -428,20 +489,24 @@ export function SundaySchoolStudentsWorkspace({
                 </label>
               </div>
               <div className="mt-4 flex flex-col-reverse justify-between gap-3 sm:flex-row sm:items-center">
-                <button
-                  className="self-start text-sm font-semibold text-emerald-900 hover:underline"
-                  onClick={() => setShowCenterForm(true)}
-                  type="button"
-                >
-                  + Add a center
-                </button>
-                <button
-                  className="rounded-xl bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                  disabled={saving || centers.length === 0}
-                  type="submit"
-                >
-                  {saving ? "Saving…" : "Save enrollment"}
-                </button>
+                {permissions.create && (
+                  <button
+                    className="self-start text-sm font-semibold text-emerald-900 hover:underline"
+                    onClick={() => setShowCenterForm(true)}
+                    type="button"
+                  >
+                    + Add a center
+                  </button>
+                )}
+                {permissions.create && (
+                  <button
+                    className="rounded-xl bg-emerald-900 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                    disabled={saving || centers.length === 0}
+                    type="submit"
+                  >
+                    {saving ? "Saving…" : "Save enrollment"}
+                  </button>
+                )}
               </div>
               {!centers.length && (
                 <p className="mt-3 text-sm text-amber-800">
@@ -514,13 +579,15 @@ export function SundaySchoolStudentsWorkspace({
                         )}
                         <div>
                           <p>{studentName(student)}</p>
-                          <button
-                            className="mt-1 text-xs font-medium text-emerald-900 hover:underline"
-                            onClick={() => setPhotoStudent(student)}
-                            type="button"
-                          >
-                            Manage photo
-                          </button>
+                          {permissions.update && (
+                            <button
+                              className="mt-1 text-xs font-medium text-emerald-900 hover:underline"
+                              onClick={() => setPhotoStudent(student)}
+                              type="button"
+                            >
+                              Manage photo
+                            </button>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -539,23 +606,27 @@ export function SundaySchoolStudentsWorkspace({
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-3">
-                        <button
-                          className="font-medium text-emerald-900 hover:underline"
-                          onClick={() => {
-                            setEditingStudent(student);
-                          }}
-                          type="button"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="font-medium text-red-700 hover:underline disabled:opacity-50"
-                          disabled={deletingStudentId === student.id}
-                          onClick={() => void deleteStudent(student)}
-                          type="button"
-                        >
-                          {deletingStudentId === student.id ? "Deleting..." : "Delete"}
-                        </button>
+                        {permissions.update && (
+                          <button
+                            className="font-medium text-emerald-900 hover:underline"
+                            onClick={() => {
+                              setEditingStudent(student);
+                            }}
+                            type="button"
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {permissions.delete && (
+                          <button
+                            className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                            disabled={deletingStudentId === student.id}
+                            onClick={() => void deleteStudent(student)}
+                            type="button"
+                          >
+                            {deletingStudentId === student.id ? "Deleting..." : "Delete"}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -908,6 +979,86 @@ export function SundaySchoolStudentsWorkspace({
                   type="submit"
                 >
                   {addingCenter ? "Adding…" : "Add center"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {showImport && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/45 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !importing) setShowImport(false);
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="student-import-title"
+            aria-modal="true"
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:p-6"
+            role="dialog"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
+                  Sunday School
+                </p>
+                <h2 className="mt-1 text-xl font-semibold" id="student-import-title">
+                  Enroll students from a spreadsheet
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-stone-500">
+                  Upload a CSV or Excel file with up to 500 students. First name, Last name, and
+                  Center are required. Center names must match an active Sunday School center.
+                </p>
+              </div>
+              <button
+                aria-label="Close upload dialog"
+                className="rounded-lg px-2 py-1 text-stone-500 hover:bg-stone-100"
+                disabled={importing}
+                onClick={() => setShowImport(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <button
+              className="mt-4 text-sm font-semibold text-emerald-900 hover:underline"
+              onClick={downloadEnrollmentTemplate}
+              type="button"
+            >
+              Download CSV template
+            </button>
+            <form className="mt-5" onSubmit={importStudents}>
+              <label className="block text-sm font-medium">
+                Student spreadsheet
+                <input
+                  accept=".csv,.xlsx,.xls"
+                  className="mt-2 block w-full rounded-xl border border-stone-200 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:font-semibold file:text-emerald-900"
+                  onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
+                  type="file"
+                />
+              </label>
+              <p className="mt-2 text-xs text-stone-500">
+                Files are limited to 5 MB. All rows are validated before any student is enrolled.
+                Use YYYY-MM-DD for birthdays and set contact numbers to plain text to keep leading
+                zeros.
+              </p>
+              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-semibold text-stone-700"
+                  disabled={importing}
+                  onClick={() => setShowImport(false)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  disabled={importing || !importFile}
+                  type="submit"
+                >
+                  {importing ? "Checking and enrolling…" : "Validate and enroll"}
                 </button>
               </div>
             </form>

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { AttendanceWorkspace } from "./workspace";
 
 export default function AttendancePage() {
@@ -20,6 +21,12 @@ export default function AttendancePage() {
 async function ProtectedAttendance() {
   const user = await readSession();
   if (!user) redirect("/login");
-  if (user.role === "member") redirect("/dashboard");
-  return <AttendanceWorkspace displayName={user.displayName} role={user.role} />;
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "attendance")) redirect("/dashboard");
+  return (
+    <AttendanceWorkspace
+      displayName={user.displayName}
+      role={user.role}
+      permissions={getSessionModuleActions(user).attendance}
+    />
+  );
 }

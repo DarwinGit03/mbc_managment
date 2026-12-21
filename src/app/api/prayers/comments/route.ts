@@ -5,7 +5,7 @@ import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { prayerCommentRemovalSchema } from "@/lib/validation/prayer";
 
 export async function PATCH(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "prayers", "delete");
   if ("response" in auth) return auth.response;
 
   const parsed = await parseJson(request, prayerCommentRemovalSchema);

@@ -14,6 +14,7 @@ import { LogoutButton } from "@/app/dashboard/logout-button";
 import { Pagination, TABLE_PAGE_SIZE } from "../components/pagination";
 import { FeedbackToast, useConfirmDialog } from "../components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 import { uppercaseText, emailValidationMessage } from "@/lib/text-format";
 
 type EventOption = { id: number; title: string; startsAt: string; status: EventStatus };
@@ -33,7 +34,15 @@ const inviteStyle: Record<InviteStatus, string> = {
   attended: "bg-indigo-50 text-indigo-800",
 };
 
-export function InvitationsWorkspace({ displayName, role }: { displayName: string; role: Role }) {
+export function InvitationsWorkspace({
+  displayName,
+  role,
+  permissions,
+}: {
+  displayName: string;
+  role: Role;
+  permissions: ModuleActionAccess;
+}) {
   const [events, setEvents] = useState<EventOption[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [eventId, setEventId] = useState("");
@@ -299,30 +308,36 @@ export function InvitationsWorkspace({ displayName, role }: { displayName: strin
                       </span>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3">
-                      <label className="flex items-center gap-2 text-xs text-stone-500">
-                        Response
-                        <select
-                          value={invite.status}
-                          onChange={(e) => void update(invite, e.target.value as InviteStatus)}
-                          className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs"
-                        >
-                          {[invite.status, ...INVITE_STATUS_TRANSITIONS[invite.status]].map(
-                            (status) => (
-                              <option key={status} value={status}>
-                                {status[0].toUpperCase() + status.slice(1)}
-                              </option>
-                            ),
-                          )}
-                        </select>
-                      </label>
+                      {!permissions.update ? (
+                        <span className="text-xs text-stone-500">Response: {invite.status}</span>
+                      ) : (
+                        <label className="flex items-center gap-2 text-xs text-stone-500">
+                          Response
+                          <select
+                            value={invite.status}
+                            onChange={(e) => void update(invite, e.target.value as InviteStatus)}
+                            className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs"
+                          >
+                            {[invite.status, ...INVITE_STATUS_TRANSITIONS[invite.status]].map(
+                              (status) => (
+                                <option key={status} value={status}>
+                                  {status[0].toUpperCase() + status.slice(1)}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                      )}
                       <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => void createLink(invite)}
-                          className="text-xs text-emerald-800 hover:underline"
-                        >
-                          Generate new RSVP link
-                        </button>
-                        {role === "admin" && (
+                        {permissions.update && (
+                          <button
+                            onClick={() => void createLink(invite)}
+                            className="text-xs text-emerald-800 hover:underline"
+                          >
+                            Generate new RSVP link
+                          </button>
+                        )}
+                        {role === "admin" && permissions.delete && (
                           <button
                             onClick={() => void remove(invite)}
                             className="text-xs text-red-700 hover:underline"
@@ -343,81 +358,83 @@ export function InvitationsWorkspace({ displayName, role }: { displayName: strin
               itemLabel="invitations"
             />
           </section>
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-            <h2 className="font-semibold">Invite a non-member</h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Create a guest RSVP link without requiring a member account.
-            </p>
-            <form onSubmit={create} className="mt-5 space-y-4">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Event *</span>
-                <select
-                  required
-                  value={eventId}
-                  onChange={(e) => setEventId(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
-                >
-                  <option value="">Choose an upcoming event</option>
-                  {events.map((event) => (
-                    <option key={event.id} value={event.id}>
-                      {event.title} · {new Date(event.startsAt).toLocaleDateString()}
-                    </option>
-                  ))}
-                </select>
-                {events.length === 0 && (
-                  <span className="mt-1 block text-xs text-stone-400">
-                    Publish an event as Upcoming before inviting guests.
-                  </span>
-                )}
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Guest name *</span>
-                <input
-                  required
-                  maxLength={160}
-                  value={guestName}
-                  onChange={(e) => setGuestName(uppercaseText(e.target.value))}
-                  onBlur={(e) => setGuestName(uppercaseText(e.target.value))}
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">
-                  Email address <span className="font-normal text-stone-400">(optional)</span>
-                </span>
-                <input
-                  type="email"
-                  value={guestEmail}
-                  aria-invalid={Boolean(guestEmailError)}
-                  aria-describedby={guestEmailError ? "guest-email-error" : undefined}
-                  onChange={(e) => {
-                    setGuestEmail(e.target.value);
-                    setGuestEmailError(emailValidationMessage(e.target.value));
-                  }}
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
-                />
-                {guestEmailError && (
-                  <span
-                    className="mt-1 block text-xs text-red-700"
-                    id="guest-email-error"
-                    role="alert"
-                  >
-                    {guestEmailError}
-                  </span>
-                )}
-              </label>
-              <p className="rounded-xl bg-stone-50 p-3 text-xs leading-5 text-stone-500">
-                A private RSVP link is generated for the guest. The app does not email it
-                automatically; copy the link after creating the invitation and share it yourself.
+          {permissions.create && (
+            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+              <h2 className="font-semibold">Invite a non-member</h2>
+              <p className="mt-1 text-sm text-stone-500">
+                Create a guest RSVP link without requiring a member account.
               </p>
-              <button
-                disabled={saving || !events.length}
-                className="w-full rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-              >
-                {saving ? "Creating…" : "Create invitation link"}
-              </button>
-            </form>
-          </section>
+              <form onSubmit={create} className="mt-5 space-y-4">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium">Event *</span>
+                  <select
+                    required
+                    value={eventId}
+                    onChange={(e) => setEventId(e.target.value)}
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+                  >
+                    <option value="">Choose an upcoming event</option>
+                    {events.map((event) => (
+                      <option key={event.id} value={event.id}>
+                        {event.title} · {new Date(event.startsAt).toLocaleDateString()}
+                      </option>
+                    ))}
+                  </select>
+                  {events.length === 0 && (
+                    <span className="mt-1 block text-xs text-stone-400">
+                      Publish an event as Upcoming before inviting guests.
+                    </span>
+                  )}
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium">Guest name *</span>
+                  <input
+                    required
+                    maxLength={160}
+                    value={guestName}
+                    onChange={(e) => setGuestName(uppercaseText(e.target.value))}
+                    onBlur={(e) => setGuestName(uppercaseText(e.target.value))}
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-sm font-medium">
+                    Email address <span className="font-normal text-stone-400">(optional)</span>
+                  </span>
+                  <input
+                    type="email"
+                    value={guestEmail}
+                    aria-invalid={Boolean(guestEmailError)}
+                    aria-describedby={guestEmailError ? "guest-email-error" : undefined}
+                    onChange={(e) => {
+                      setGuestEmail(e.target.value);
+                      setGuestEmailError(emailValidationMessage(e.target.value));
+                    }}
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                  />
+                  {guestEmailError && (
+                    <span
+                      className="mt-1 block text-xs text-red-700"
+                      id="guest-email-error"
+                      role="alert"
+                    >
+                      {guestEmailError}
+                    </span>
+                  )}
+                </label>
+                <p className="rounded-xl bg-stone-50 p-3 text-xs leading-5 text-stone-500">
+                  A private RSVP link is generated for the guest. The app does not email it
+                  automatically; copy the link after creating the invitation and share it yourself.
+                </p>
+                <button
+                  disabled={saving || !events.length}
+                  className="w-full rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {saving ? "Creating…" : "Create invitation link"}
+                </button>
+              </form>
+            </section>
+          )}
         </div>
       </div>
     </main>

@@ -24,7 +24,7 @@ async function getId(context: Context) {
 }
 
 export async function PATCH(request: Request, context: Context) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "ministries", "update");
   if ("response" in auth) return auth.response;
   const id = await getId(context);
   if (!id) return jsonError("not_found", 404);
@@ -111,7 +111,7 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 export async function DELETE(_request: Request, context: Context) {
-  const auth = await requireSession(["admin"]);
+  const auth = await requireSession(["admin"], "ministries", "delete");
   if ("response" in auth) return auth.response;
   const id = await getId(context);
   if (!id) return jsonError("not_found", 404);

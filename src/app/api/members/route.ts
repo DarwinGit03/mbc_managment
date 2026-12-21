@@ -7,7 +7,7 @@ import { jsonError, jsonOk, jsonValidationError, parseJson } from "@/lib/server/
 import { memberCreateSchema, memberListQuerySchema } from "@/lib/validation/member";
 
 export async function GET(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "members");
   if ("response" in auth) return auth.response;
 
   const url = new URL(request.url);
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "members", "create");
   if ("response" in auth) return auth.response;
 
   const parsed = await parseJson(request, memberCreateSchema);

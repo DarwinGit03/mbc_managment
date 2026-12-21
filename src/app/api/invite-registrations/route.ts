@@ -1,5 +1,6 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { db } from "@/lib/db";
+import { synchronizeEventStatuses } from "@/lib/server/events";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
 import { inviteRegistrationImportSchema } from "@/lib/validation/invite-registration";
@@ -30,10 +31,11 @@ interface GatheringRow extends RowDataPacket {
 }
 
 export async function GET() {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(undefined, "invite_registrations");
   if ("response" in auth) return auth.response;
 
   try {
+    await synchronizeEventStatuses();
     const [[rows], [gatherings]] = await Promise.all([
       db.execute<InviteRegistrationRow[]>(
         `SELECT person.id, person.first_name, person.surname, person.invited_by, person.facebook_info,
@@ -86,7 +88,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "create");
   if ("response" in auth) return auth.response;
 
   const parsed = await parseJson(request, inviteRegistrationImportSchema);
@@ -94,6 +96,7 @@ export async function POST(request: Request) {
 
   const connection = await db.getConnection();
   try {
+    await synchronizeEventStatuses();
     await connection.beginTransaction();
     const [eventRows] = await connection.execute<GatheringRow[]>(
       "SELECT id, title, DATE(starts_at) AS starts_at, status FROM events WHERE id = ? LIMIT 1",

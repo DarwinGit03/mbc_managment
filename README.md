@@ -2,6 +2,8 @@
 
 Next.js App Router application for church member, event, and invitation management.
 
+For the full account, permission, and module lifecycle map, see [readme_flow.md](./readme_flow.md).
+
 ## Local setup
 
 Use Node.js 22.13 or newer (the project pins the Node 22 line in `.nvmrc`). Start the XAMPP MySQL/MariaDB service, then create the local database:
@@ -97,6 +99,16 @@ Run `database/phase15-member-demographics.sql` after Phase 14. Member profiles c
 Run `database/phase16-linked-member-accounts.sql` after Phase 15. Admins create accounts by selecting a saved member; the profile supplies the person's name and email. Each member can have one linked account. A username is suggested from their name and can be used alongside an email address to sign in. Existing users receive a temporary `user_<id>` username during migration.
 
 Temporary credentials can be sent by SMTP when configured. Copy the SMTP settings in `.env.example` into `.env.local`, then fill them using your email provider's SMTP host, port, sender address, and app password. Keep these values only in `.env.local`; never commit them. If SMTP is not configured or an account has no email, the admin must give the temporary password privately. Restart the dev server after editing environment variables.
+
+## Per-account module access
+
+Run `database/phase37-user-module-access.sql` after Phase 36, `database/phase38-single-session-and-module-actions.sql` after Phase 37, and `database/phase39-role-permission-catalog.sql` after Phase 38 before deploying the current access controls. Phase 39 adds named access roles and their permission grants. In **Accounts & roles**, administrators assign an access role to each account; **Manage roles and permissions** opens the role catalog and permission matrix. Custom roles start from Leader or Member defaults and can narrow those defaults. System roles are fixed. Existing individual module/action overrides remain available from an account's **Modules** action and take precedence over that account's role grants. Changing an account's assigned role clears those individual overrides. Role grants and individual overrides are bounded by existing route and action checks, so they cannot promote a member into staff-only or administrator operations. Admin accounts remain unrestricted. Phase 38 clears existing sessions and adds a unique active-session constraint, so every account must sign in again after it is applied. Each successful sign-in replaces that account's previous browser/device session. Run Phase 39 before starting the updated app because session reads now require an active access role.
+
+When an admin creates an account from a saved member, the login email comes from that member's profile. If SMTP is configured, the app sends the temporary credentials to that address. The account form clears its password field after successful creation; if email is unavailable, the admin must securely share the password they entered before submitting.
+
+## Password recovery
+
+Apply `database/phase40-password-recovery.sql` after Phase 39 before deploying password recovery. The public **Forgot password?** flow sends a six-digit email code, expires it after five minutes, allows at most five guesses per code, and rate-limits code requests and checks. Responses do not confirm whether an email belongs to an account. A successful reset revokes all active sessions. SMTP must be configured in `.env.local`; never commit SMTP credentials.
 
 ## Ministries and church positions
 

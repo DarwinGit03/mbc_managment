@@ -82,7 +82,7 @@ function fieldValue(value: string | null | number) {
   return value ?? "";
 }
 
-export function MemberProfile({ id }: { id?: number }) {
+export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const isNew = id === undefined;
@@ -123,19 +123,19 @@ export function MemberProfile({ id }: { id?: number }) {
           id === undefined
             ? Promise.resolve(null)
             : fetch(`/api/members/${id}`, { cache: "no-store" }),
-          fetch("/api/ministries", { cache: "no-store" }),
+          readOnly ? Promise.resolve(null) : fetch("/api/ministries", { cache: "no-store" }),
         ]);
         const profileData = profileResponse ? await profileResponse.json() : null;
-        const ministriesData = await ministriesResponse.json();
+        const ministriesData = ministriesResponse ? await ministriesResponse.json() : null;
         if (profileResponse && !profileResponse.ok)
           throw new Error(apiErrorMessage(profileData, "Could not load this profile."));
-        if (!ministriesResponse.ok)
+        if (ministriesResponse && !ministriesResponse.ok)
           throw new Error(
             apiErrorMessage(ministriesData, "Could not load member and position lists."),
           );
         if (!active) return;
-        setPeople(ministriesData.members.filter((item: { id: number }) => item.id !== id));
-        setPositionOptions(ministriesData.positions);
+        setPeople(ministriesData?.members.filter((item: { id: number }) => item.id !== id) ?? []);
+        setPositionOptions(ministriesData?.positions ?? []);
         if (profileData) {
           const loaded: Person = profileData.member;
           setPerson(loaded);
@@ -177,7 +177,7 @@ export function MemberProfile({ id }: { id?: number }) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, readOnly]);
 
   useEffect(() => {
     if (!notice) return;
@@ -274,6 +274,94 @@ export function MemberProfile({ id }: { id?: number }) {
   const inputClass =
     "w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-700";
   const labelClass = "mb-1.5 block text-sm font-medium text-stone-700";
+
+  if (readOnly) {
+    return (
+      <main className="min-h-screen bg-[#faf9f6] text-stone-900">
+        <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
+          <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4 sm:px-10">
+            <Link className="flex items-center gap-3" href="/dashboard">
+              <BrandLogo />
+              <span>
+                <span className="block text-sm font-semibold">MBC Management</span>
+                <span className="block text-xs text-stone-500">Member directory</span>
+              </span>
+            </Link>
+            <LogoutButton />
+          </div>
+        </header>
+        <div className="mx-auto max-w-5xl px-6 py-8 sm:px-10 sm:py-10">
+          <Link href="/members" className="text-sm text-emerald-800 hover:underline">
+            â† Back to Members
+          </Link>
+          {loading ? (
+            <p className="py-16 text-center text-sm text-stone-500">Loading profileâ€¦</p>
+          ) : !person ? (
+            <p role="alert" className="mt-8 rounded-xl bg-red-50 p-4 text-sm text-stone-700">
+              {error || "This person could not be found."}
+            </p>
+          ) : (
+            <>
+              <div className="mt-7 flex flex-wrap items-center gap-4">
+                {person.profileImageUrl ? (
+                  <Image
+                    alt={`${person.firstName} ${person.lastName}`}
+                    className="size-20 rounded-full border border-stone-200 object-cover"
+                    height={80}
+                    src={person.profileImageUrl}
+                    unoptimized
+                    width={80}
+                  />
+                ) : (
+                  <span className="grid size-20 place-items-center rounded-full bg-stone-100 text-2xl font-semibold text-stone-500">
+                    {person.firstName.slice(0, 1)}
+                  </span>
+                )}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800">
+                    Member profile · View only
+                  </p>
+                  <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+                    {person.firstName} {person.lastName}
+                  </h1>
+                  <p className="mt-1 text-sm capitalize text-stone-500">{person.status}</p>
+                </div>
+              </div>
+              <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-lg font-semibold">Member details</h2>
+                <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {[
+                    ["Preferred name", person.preferredName],
+                    ["Email", person.email],
+                    ["Contact number", person.phone],
+                    ["Birthday", person.birthDate],
+                    ["Address", person.address],
+                    ["Member group", person.memberGroup],
+                    ["Gender", person.gender?.replaceAll("_", " ")],
+                    ["Church position", person.churchPosition],
+                    ["Emergency contact", person.emergencyContactName],
+                    ["Emergency relationship", person.emergencyContactRelationship],
+                    ["Emergency contact number", person.emergencyContactPhone],
+                    ["Member since", person.memberSinceYear],
+                    ["Baptism date", person.baptismDate],
+                    ["Invited by", person.invitedByName],
+                    ["Staff notes", person.staffNotes],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs font-medium text-stone-500">{label}</dt>
+                      <dd className="mt-1 whitespace-pre-wrap text-sm text-stone-800">
+                        {value || "Not recorded"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#faf9f6] text-stone-900">

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readSession } from "@/lib/server/session";
+import { getSessionModuleActions, readSession } from "@/lib/server/session";
+import { hasModuleAccess } from "@/lib/server/module-access";
 import { MemberProfile } from "../[id]/profile";
 
 export default function NewMemberPage() {
@@ -20,6 +21,7 @@ export default function NewMemberPage() {
 async function ProtectedNewMember() {
   const user = await readSession();
   if (!user) redirect("/login");
-  if (user.role === "member") redirect("/dashboard");
+  if (!hasModuleAccess(user.role, user.moduleOverrides, "members")) redirect("/dashboard");
+  if (!getSessionModuleActions(user).members.create) redirect("/members");
   return <MemberProfile />;
 }

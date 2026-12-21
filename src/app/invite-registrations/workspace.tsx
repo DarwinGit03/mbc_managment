@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BrandLogo } from "@/app/components/brand-logo";
-import { FeedbackToast } from "@/app/components/feedback";
+import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
+import { SearchableSelect } from "@/app/components/searchable-select";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import type { Role } from "@/lib/domain";
+import type { ModuleActionAccess } from "@/lib/server/module-access";
 
 type InviteRegistration = {
   id: number;
@@ -31,7 +33,7 @@ type PreviewRow = { rowNumber: number; record: InviteRecord | null; errors: stri
 type Gathering = { id: number; title: string; startsAt: string; status: string };
 type HistoryItem = {
   id: number;
-  activityType: "event_invitation" | "personal_follow_up";
+  activityType: "event_invitation" | "personal_follow_up" | "discipleship";
   eventId: number | null;
   activityName: string;
   activityDate: string | null;
@@ -49,7 +51,8 @@ type GatheringInvitee = {
   gatheringDate: string | null;
   recordedAt: string;
 };
-type ActivityType = "event_invitation" | "personal_follow_up";
+type ActivityType = "event_invitation" | "discipleship";
+type DiscipleshipActivity = { id: number; name: string };
 type PendingNameUpdate = { firstName: string; surname: string; mergeIntoId: number };
 
 const inputClass =
@@ -58,6 +61,13 @@ const buttonClass =
   "min-h-10 rounded-xl bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-stone-300";
 function fullName(person: Pick<InviteRegistration, "firstName" | "surname">) {
   return [person.firstName, person.surname].filter(Boolean).join(" ");
+}
+
+function todayLocalDate() {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
 }
 
 function Field({
@@ -147,12 +157,15 @@ function GatheringSelect({
 export function InviteRegistrationsWorkspace({
   displayName,
   role,
+  permissions,
 }: {
   displayName: string;
   role: Role;
+  permissions: ModuleActionAccess;
 }) {
   const [registrations, setRegistrations] = useState<InviteRegistration[]>([]);
   const [gatherings, setGatherings] = useState<Gathering[]>([]);
+  const [discipleshipActivities, setDiscipleshipActivities] = useState<DiscipleshipActivity[]>([]);
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
   const [confirmImport, setConfirmImport] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -161,6 +174,10 @@ export function InviteRegistrationsWorkspace({
   const [importEventId, setImportEventId] = useState("");
   const [activityType, setActivityType] = useState<ActivityType>("event_invitation");
   const [showManualForm, setShowManualForm] = useState(false);
+  const [showActivityManager, setShowActivityManager] = useState(false);
+  const [discipleshipActivityId, setDiscipleshipActivityId] = useState("");
+  const [activityDate, setActivityDate] = useState("");
+  const [savingActivityCatalog, setSavingActivityCatalog] = useState(false);
   const [historyPerson, setHistoryPerson] = useState<InviteRegistration | null>(null);
   const [editPerson, setEditPerson] = useState<InviteRegistration | null>(null);
   const [mergeMode, setMergeMode] = useState(false);
@@ -182,15 +199,26 @@ export function InviteRegistrationsWorkspace({
   const [savingPerson, setSavingPerson] = useState(false);
   const [toast, setToast] = useState({ message: "", kind: "success" as "success" | "error" });
   const fileRef = useRef<HTMLInputElement>(null);
+  const confirmation = useConfirmDialog();
 
   const loadRegistrations = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/invite-registrations", { cache: "no-store" });
-      const data = await response.json();
+      const [response, activitiesResponse] = await Promise.all([
+        fetch("/api/invite-registrations", { cache: "no-store" }),
+        fetch("/api/invite-registrations/discipleship-activities", { cache: "no-store" }),
+      ]);
+      const [data, activitiesData] = await Promise.all([
+        response.json(),
+        activitiesResponse.json(),
+      ]);
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not load registrations."));
+      if (!activitiesResponse.ok) {
+        throw new Error(apiErrorMessage(activitiesData, "Could not load discipleship activities."));
+      }
       setRegistrations(data.registrations as InviteRegistration[]);
       setGatherings(data.gatherings as Gathering[]);
+      setDiscipleshipActivities(activitiesData.activities as DiscipleshipActivity[]);
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not load registrations.",
@@ -206,6 +234,12 @@ export function InviteRegistrationsWorkspace({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadRegistrations();
   }, [loadRegistrations]);
+
+  useEffect(() => {
+    // The local date is read after hydration to keep prerendering deterministic.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setActivityDate(todayLocalDate());
+  }, []);
 
   const visibleRegistrations = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -225,6 +259,15 @@ export function InviteRegistrationsWorkspace({
         .includes(query),
     );
   }, [registrations, search]);
+
+  const upcomingGatherings = useMemo(
+    () =>
+      gatherings.filter(
+        (gathering) =>
+          gathering.status === "upcoming" && new Date(gathering.startsAt).getTime() >= Date.now(),
+      ),
+    [gatherings],
+  );
 
   async function previewFile(file: File | undefined) {
     setPreviewRows([]);
@@ -353,7 +396,7 @@ export function InviteRegistrationsWorkspace({
   async function registerManually(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const personalActivity = activityType === "personal_follow_up";
+    const discipleship = activityType === "discipleship";
     const body = {
       firstName: form.get("firstName"),
       surname: form.get("surname"),
@@ -366,9 +409,9 @@ export function InviteRegistrationsWorkspace({
       contactPerson: form.get("contactPerson"),
       contactPersonNumber: form.get("contactPersonNumber"),
       activityType,
-      eventId: personalActivity ? null : Number(form.get("eventId")),
-      activityName: personalActivity ? form.get("activityName") : "",
-      activityDate: personalActivity ? form.get("activityDate") || null : null,
+      eventId: discipleship ? null : Number(form.get("eventId")),
+      discipleshipActivityId: discipleship ? Number(discipleshipActivityId) : null,
+      activityDate: discipleship ? activityDate || null : null,
       notes: form.get("notes") || "",
     };
 
@@ -399,6 +442,9 @@ export function InviteRegistrationsWorkspace({
   async function openHistory(person: InviteRegistration) {
     setHistoryPerson(person);
     setHistory([]);
+    setActivityType("event_invitation");
+    setDiscipleshipActivityId("");
+    setActivityDate(todayLocalDate());
     setHistoryLoading(true);
     try {
       const response = await fetch(`/api/invite-registrations/${person.id}/history`, {
@@ -408,6 +454,7 @@ export function InviteRegistrationsWorkspace({
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not load invite history."));
       setHistory(data.history as HistoryItem[]);
       setGatherings(data.gatherings as Gathering[]);
+      setDiscipleshipActivities(data.discipleshipActivities as DiscipleshipActivity[]);
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not load invite history.",
@@ -455,8 +502,8 @@ export function InviteRegistrationsWorkspace({
     const body = {
       activityType: type,
       eventId: type === "event_invitation" ? Number(form.get("eventId")) : null,
-      activityName: form.get("activityName") || "",
-      activityDate: form.get("activityDate") || null,
+      discipleshipActivityId: type === "discipleship" ? Number(discipleshipActivityId) : null,
+      activityDate: type === "discipleship" ? activityDate || null : null,
       notes: form.get("notes") || "",
     };
     setSavingActivity(true);
@@ -478,6 +525,70 @@ export function InviteRegistrationsWorkspace({
       });
     } finally {
       setSavingActivity(false);
+    }
+  }
+
+  async function createDiscipleshipActivity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const name = String(form.get("name") ?? "").trim();
+    if (!name) return;
+    setSavingActivityCatalog(true);
+    try {
+      const response = await fetch("/api/invite-registrations/discipleship-activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not add this discipleship activity."));
+      }
+      await loadRegistrations();
+      setDiscipleshipActivityId(String(data.id));
+      setToast({ message: "Discipleship activity added.", kind: "success" });
+      formElement.reset();
+    } catch (cause) {
+      setToast({
+        message:
+          cause instanceof Error ? cause.message : "Could not add this discipleship activity.",
+        kind: "error",
+      });
+    } finally {
+      setSavingActivityCatalog(false);
+    }
+  }
+
+  async function removeDiscipleshipActivity(activity: DiscipleshipActivity) {
+    if (
+      !(await confirmation.confirm({
+        title: "Remove this discipleship activity?",
+        message: `Remove ${activity.name} from the activity list? Existing invite history will remain, with its saved activity name intact.`,
+        confirmLabel: "Remove activity",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/invite-registrations/discipleship-activities/${activity.id}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not remove this discipleship activity."));
+      }
+      setDiscipleshipActivities((current) => current.filter((item) => item.id !== activity.id));
+      if (discipleshipActivityId === String(activity.id)) setDiscipleshipActivityId("");
+      setToast({ message: "Discipleship activity removed.", kind: "success" });
+    } catch (cause) {
+      setToast({
+        message:
+          cause instanceof Error ? cause.message : "Could not remove this discipleship activity.",
+        kind: "error",
+      });
     }
   }
 
@@ -671,9 +782,11 @@ export function InviteRegistrationsWorkspace({
               gathering invitation and personal follow-up in one history.
             </p>
           </div>
-          <button type="button" className={buttonClass} onClick={() => setShowManualForm(true)}>
-            Add registration manually
-          </button>
+          {permissions.create && (
+            <button type="button" className={buttonClass} onClick={() => setShowManualForm(true)}>
+              Add registration manually
+            </button>
+          )}
         </div>
 
         <section className="mt-7 space-y-6">
@@ -684,9 +797,15 @@ export function InviteRegistrationsWorkspace({
                 Upload and review a workbook in a focused window.
               </p>
             </div>
-            <button type="button" className={buttonClass} onClick={() => setShowUploadModal(true)}>
-              Upload invite list
-            </button>
+            {permissions.create && (
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => setShowUploadModal(true)}
+              >
+                Upload invite list
+              </button>
+            )}
           </div>
 
           {showUploadModal && (
@@ -884,26 +1003,30 @@ export function InviteRegistrationsWorkspace({
                         <td className="px-4 py-3">{entry.historyCount} activities</td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex flex-wrap justify-end gap-2">
-                            <button
-                              className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
-                              type="button"
-                              onClick={() => {
-                                setMergeMode(false);
-                                setEditPerson(entry);
-                              }}
-                            >
-                              Edit record
-                            </button>
-                            <button
-                              className="rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-50"
-                              type="button"
-                              onClick={() => {
-                                setMergeMode(true);
-                                setEditPerson(entry);
-                              }}
-                            >
-                              Merge records
-                            </button>
+                            {permissions.update && (
+                              <button
+                                className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                                type="button"
+                                onClick={() => {
+                                  setMergeMode(false);
+                                  setEditPerson(entry);
+                                }}
+                              >
+                                Edit record
+                              </button>
+                            )}
+                            {permissions.update && permissions.delete && (
+                              <button
+                                className="rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-50"
+                                type="button"
+                                onClick={() => {
+                                  setMergeMode(true);
+                                  setEditPerson(entry);
+                                }}
+                              >
+                                Merge records
+                              </button>
+                            )}
                             <button
                               className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50"
                               type="button"
@@ -911,14 +1034,14 @@ export function InviteRegistrationsWorkspace({
                             >
                               View history
                             </button>
-                            {entry.memberId ? (
+                            {entry.memberId && permissions.create ? (
                               <Link
                                 className="rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50"
                                 href={`/members/${entry.memberId}`}
                               >
                                 View member
                               </Link>
-                            ) : (
+                            ) : !entry.memberId && permissions.create ? (
                               <button
                                 className="rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-50"
                                 type="button"
@@ -932,7 +1055,7 @@ export function InviteRegistrationsWorkspace({
                               >
                                 Add as member
                               </button>
-                            )}
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -1174,18 +1297,50 @@ export function InviteRegistrationsWorkspace({
                     value={activityType}
                     onChange={(event) => setActivityType(event.target.value as ActivityType)}
                   >
-                    <option value="event_invitation">Invited to a gathering</option>
-                    <option value="personal_follow_up">Personal follow-up</option>
+                    <option value="event_invitation">Upcoming event</option>
+                    <option value="discipleship">Discipleship</option>
                   </select>
                 </label>
                 {activityType === "event_invitation" ? (
                   <div className="mt-3">
-                    <GatheringSelect gatherings={gatherings} />
+                    <GatheringSelect gatherings={upcomingGatherings} />
                   </div>
                 ) : (
                   <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                    <Field label="Activity (e.g. Bible study)" name="activityName" required />
-                    <Field label="Activity date" name="activityDate" type="date" />
+                    <label className="block sm:col-span-2">
+                      <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                        Discipleship activity *
+                      </span>
+                      <SearchableSelect
+                        options={discipleshipActivities.map((activity) => ({
+                          value: String(activity.id),
+                          label: activity.name,
+                        }))}
+                        value={discipleshipActivityId}
+                        onChange={setDiscipleshipActivityId}
+                        placeholder="Search discipleship activities..."
+                        inputClassName={inputClass}
+                      />
+                      <button
+                        className="mt-2 text-sm font-semibold text-blue-900 hover:underline"
+                        onClick={() => setShowActivityManager(true)}
+                        type="button"
+                      >
+                        Add or manage activities
+                      </button>
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                        Activity date
+                      </span>
+                      <input
+                        className={inputClass}
+                        name="activityDate"
+                        type="date"
+                        value={activityDate}
+                        onChange={(event) => setActivityDate(event.target.value)}
+                      />
+                    </label>
                     <label className="block sm:col-span-2">
                       <span className="mb-1.5 block text-sm font-medium text-stone-700">
                         Notes (e.g. interested in baptism)
@@ -1455,39 +1610,73 @@ export function InviteRegistrationsWorkspace({
               </button>
             </div>
 
-            <div className="mt-5 rounded-xl border border-stone-200 p-4">
-              <h3 className="font-semibold">Add to history</h3>
-              <form className="mt-3 space-y-3" onSubmit={(event) => void saveHistory(event)}>
-                <select
-                  className={inputClass}
-                  name="activityType"
-                  value={activityType}
-                  onChange={(event) => setActivityType(event.target.value as ActivityType)}
-                >
-                  <option value="event_invitation">Invited to a gathering</option>
-                  <option value="personal_follow_up">Personal follow-up</option>
-                </select>
-                {activityType === "event_invitation" ? (
-                  <GatheringSelect gatherings={gatherings} />
-                ) : (
-                  <>
-                    <Field label="Activity (e.g. Bible study)" name="activityName" required />
-                    <Field label="Activity date" name="activityDate" type="date" />
-                    <label className="block">
-                      <span className="mb-1.5 block text-sm font-medium text-stone-700">
-                        Notes (e.g. interested in baptism)
-                      </span>
-                      <textarea className={inputClass} name="notes" rows={3} />
-                    </label>
-                  </>
-                )}
-                <div className="flex justify-end">
-                  <button className={buttonClass} type="submit" disabled={savingActivity}>
-                    {savingActivity ? "Saving…" : "Save history entry"}
-                  </button>
-                </div>
-              </form>
-            </div>
+            {permissions.create && (
+              <div className="mt-5 rounded-xl border border-stone-200 p-4">
+                <h3 className="font-semibold">Add to history</h3>
+                <form className="mt-3 space-y-3" onSubmit={(event) => void saveHistory(event)}>
+                  <select
+                    className={inputClass}
+                    name="activityType"
+                    value={activityType}
+                    onChange={(event) => setActivityType(event.target.value as ActivityType)}
+                  >
+                    <option value="event_invitation">Upcoming event</option>
+                    <option value="discipleship">Discipleship</option>
+                  </select>
+                  {activityType === "event_invitation" ? (
+                    <GatheringSelect gatherings={gatherings} />
+                  ) : (
+                    <>
+                      <label className="block">
+                        <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                          Discipleship activity *
+                        </span>
+                        <SearchableSelect
+                          options={discipleshipActivities.map((activity) => ({
+                            value: String(activity.id),
+                            label: activity.name,
+                          }))}
+                          value={discipleshipActivityId}
+                          onChange={setDiscipleshipActivityId}
+                          placeholder="Search discipleship activities..."
+                          inputClassName={inputClass}
+                        />
+                        <button
+                          className="mt-2 text-sm font-semibold text-blue-900 hover:underline"
+                          onClick={() => setShowActivityManager(true)}
+                          type="button"
+                        >
+                          Add or manage activities
+                        </button>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                          Activity date
+                        </span>
+                        <input
+                          className={inputClass}
+                          name="activityDate"
+                          type="date"
+                          value={activityDate}
+                          onChange={(event) => setActivityDate(event.target.value)}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                          Notes (e.g. interested in baptism)
+                        </span>
+                        <textarea className={inputClass} name="notes" rows={3} />
+                      </label>
+                    </>
+                  )}
+                  <div className="flex justify-end">
+                    <button className={buttonClass} type="submit" disabled={savingActivity}>
+                      {savingActivity ? "Saving…" : "Save history entry"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
 
             <div className="mt-6">
               <h3 className="font-semibold">History</h3>
@@ -1504,8 +1693,10 @@ export function InviteRegistrationsWorkspace({
                           <p className="font-semibold">{item.activityName}</p>
                           <p className="mt-1 text-xs text-stone-500">
                             {item.activityType === "event_invitation"
-                              ? "Gathering invitation"
-                              : "Personal follow-up"}
+                              ? "Upcoming event"
+                              : item.activityType === "personal_follow_up"
+                                ? "Personal follow-up"
+                                : "Discipleship"}
                             {item.activityDate ? ` · ${item.activityDate}` : ""}
                           </p>
                         </div>
@@ -1513,7 +1704,7 @@ export function InviteRegistrationsWorkspace({
                           <span className="text-xs text-stone-500">
                             {item.createdAt} · {item.createdByName}
                           </span>
-                          {role === "admin" && (
+                          {role === "admin" && permissions.delete && (
                             <button
                               type="button"
                               className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
@@ -1538,7 +1729,102 @@ export function InviteRegistrationsWorkspace({
         </div>
       )}
 
-      {deleteHistoryItem && role === "admin" && (
+      {showActivityManager && permissions.create && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/55 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingActivityCatalog) {
+              setShowActivityManager(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discipleship-activities-title"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="discipleship-activities-title" className="text-xl font-semibold">
+                  Discipleship activities
+                </h2>
+                <p className="mt-1 text-sm text-stone-600">
+                  Add reusable activity names for invitee history.
+                </p>
+              </div>
+              <button
+                className="rounded-lg px-3 py-2 text-sm text-stone-600 hover:bg-stone-100"
+                disabled={savingActivityCatalog}
+                onClick={() => setShowActivityManager(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <form
+              className="mt-5 flex flex-col gap-3 sm:flex-row"
+              onSubmit={createDiscipleshipActivity}
+            >
+              <label className="min-w-0 flex-1">
+                <span className="mb-1.5 block text-sm font-medium text-stone-700">
+                  New activity name
+                </span>
+                <input
+                  autoCapitalize="characters"
+                  className={inputClass}
+                  maxLength={200}
+                  name="name"
+                  placeholder="e.g. Bible study"
+                  required
+                />
+              </label>
+              <button
+                className={`${buttonClass} self-end`}
+                disabled={savingActivityCatalog}
+                type="submit"
+              >
+                {savingActivityCatalog ? "Adding…" : "Add activity"}
+              </button>
+            </form>
+            <div className="mt-6">
+              <h3 className="text-sm font-semibold">Available activities</h3>
+              {discipleshipActivities.length ? (
+                <ul className="mt-2 divide-y divide-stone-100 rounded-xl border border-stone-200">
+                  {discipleshipActivities.map((activity) => (
+                    <li
+                      className="flex items-center justify-between gap-3 px-3 py-2.5"
+                      key={activity.id}
+                    >
+                      <span className="text-sm font-medium">{activity.name}</span>
+                      {role === "admin" && permissions.delete && (
+                        <button
+                          className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-800 hover:bg-red-50"
+                          onClick={() => void removeDiscipleshipActivity(activity)}
+                          type="button"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 rounded-xl bg-stone-50 px-3 py-4 text-sm text-stone-500">
+                  No discipleship activities yet. Add one above to use it in the history form.
+                </p>
+              )}
+              {role !== "admin" && (
+                <p className="mt-2 text-xs text-stone-500">
+                  Only administrators can remove activities.
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {deleteHistoryItem && role === "admin" && permissions.delete && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4"
           onMouseDown={(event) => {
@@ -1629,6 +1915,7 @@ export function InviteRegistrationsWorkspace({
           </section>
         </div>
       )}
+      {confirmation.dialog}
     </main>
   );
 }

@@ -1,5 +1,6 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { db } from "@/lib/db";
+import { synchronizeEventStatuses } from "@/lib/server/events";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
 import { manualInviteRegistrationSchema } from "@/lib/validation/invite-registration";
@@ -11,8 +12,13 @@ interface ActivityRow extends RowDataPacket {
   status: string;
 }
 
+interface DiscipleshipActivityRow extends RowDataPacket {
+  id: number;
+  name: string;
+}
+
 export async function POST(request: Request) {
-  const auth = await requireSession(["admin", "leader"]);
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "create");
   if ("response" in auth) return auth.response;
 
   const parsed = await parseJson(request, manualInviteRegistrationSchema);
@@ -21,6 +27,7 @@ export async function POST(request: Request) {
   const connection = await db.getConnection();
 
   try {
+    await synchronizeEventStatuses();
     await connection.beginTransaction();
     let activityName = record.activityName?.trim() ?? "";
     let activityDate = record.activityDate ?? null;
@@ -28,17 +35,33 @@ export async function POST(request: Request) {
 
     if (record.activityType === "event_invitation" && record.eventId) {
       const [events] = await connection.execute<ActivityRow[]>(
-        "SELECT id, title, DATE(starts_at) AS starts_at, status FROM events WHERE id = ? LIMIT 1",
+        `SELECT id, title, DATE(starts_at) AS starts_at, status FROM events
+        WHERE id = ? AND status = 'upcoming' AND starts_at >= CURRENT_TIMESTAMP LIMIT 1`,
         [record.eventId],
       );
       const event = events[0];
-      if (!event || !["upcoming", "ongoing", "completed"].includes(event.status)) {
+      if (!event) {
         await connection.rollback();
         return jsonError("invite_gathering_not_found", 400);
       }
       activityName = event.title;
       activityDate = event.starts_at;
       eventId = event.id;
+    }
+
+    let discipleshipActivityId: number | null = null;
+    if (record.activityType === "discipleship" && record.discipleshipActivityId) {
+      const [activities] = await connection.execute<DiscipleshipActivityRow[]>(
+        "SELECT id, name FROM invite_discipleship_activities WHERE id = ? LIMIT 1",
+        [record.discipleshipActivityId],
+      );
+      const selectedActivity = activities[0];
+      if (!selectedActivity) {
+        await connection.rollback();
+        return jsonError("discipleship_activity_not_found", 400);
+      }
+      activityName = selectedActivity.name;
+      discipleshipActivityId = selectedActivity.id;
     }
 
     let inviteeId: number | undefined;
@@ -112,13 +135,15 @@ export async function POST(request: Request) {
 
     await connection.execute(
       `INSERT INTO invite_registration_history (
-        invite_registration_id, activity_type, event_id, activity_name, activity_date,
+        invite_registration_id, activity_type, event_id, discipleship_activity_id,
+        activity_name, activity_date,
         notes, created_by_user_id, created_by_name
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         inviteeId,
         record.activityType,
         eventId,
+        discipleshipActivityId,
         activityName,
         activityDate,
         record.notes?.trim() || null,
