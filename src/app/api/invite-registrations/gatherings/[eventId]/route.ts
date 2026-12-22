@@ -14,6 +14,16 @@ interface GatheringInviteeRow extends RowDataPacket {
   created_at: string;
 }
 
+interface GatheringMemberRow extends RowDataPacket {
+  registration_id: number;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  phone: string | null;
+  created_at: string;
+  gathering_date: string;
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
   const auth = await requireSession(undefined, "invite_registrations");
   if ("response" in auth) return auth.response;
@@ -27,27 +37,36 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
   const url = new URL(request.url);
   const sort = url.searchParams.get("sort") === "name" ? "name" : "date";
   const direction = url.searchParams.get("direction") === "asc" ? "ASC" : "DESC";
-  const orderBy =
-    sort === "name"
-      ? `person.first_name ${direction}, person.surname ${direction}, history.id ${direction}`
-      : `history.activity_date ${direction}, history.id ${direction}`;
-
   try {
-    const [rows] = await db.execute<GatheringInviteeRow[]>(
-      `SELECT history.id AS history_id, person.first_name, person.surname,
+    const [[inviteRows], [memberRows]] = await Promise.all([
+      db.execute<GatheringInviteeRow[]>(
+        `SELECT history.id AS history_id, person.first_name, person.surname,
               person.invited_by, person.contact_number, person.email,
               DATE_FORMAT(history.activity_date, '%Y-%m-%d') AS activity_date,
               DATE_FORMAT(history.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
        FROM invite_registration_history history
        INNER JOIN invite_registrations person ON person.id = history.invite_registration_id
        WHERE history.event_id = ? AND history.activity_type = 'event_invitation'
-       ORDER BY ${orderBy}
        LIMIT 1000`,
-      [eventId],
-    );
-    return jsonOk({
-      invitees: rows.map((row) => ({
-        historyId: row.history_id,
+        [eventId],
+      ),
+      db.execute<GatheringMemberRow[]>(
+        `SELECT registration.id AS registration_id, member.first_name, member.last_name,
+                member.email, member.phone,
+                DATE_FORMAT(registration.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+                DATE_FORMAT(event.starts_at, '%Y-%m-%d') AS gathering_date
+         FROM member_event_registrations registration
+         INNER JOIN members member ON member.id = registration.member_id
+         INNER JOIN events event ON event.id = registration.event_id
+         WHERE registration.event_id = ?
+         LIMIT 1000`,
+        [eventId],
+      ),
+    ]);
+    const invitees = [
+      ...inviteRows.map((row) => ({
+        historyId: `invite-${row.history_id}`,
+        recordType: "Invite" as const,
         firstName: row.first_name,
         surname: row.surname,
         invitedBy: row.invited_by,
@@ -56,6 +75,30 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
         gatheringDate: row.activity_date,
         recordedAt: row.created_at,
       })),
+      ...memberRows.map((row) => ({
+        historyId: `member-${row.registration_id}`,
+        recordType: "Member" as const,
+        firstName: row.first_name,
+        surname: row.last_name,
+        invitedBy: null,
+        contactNumber: row.phone,
+        email: row.email,
+        gatheringDate: row.gathering_date,
+        recordedAt: row.created_at,
+      })),
+    ].sort((left, right) => {
+      const comparison =
+        sort === "name"
+          ? `${left.firstName} ${left.surname ?? ""}`.localeCompare(
+              `${right.firstName} ${right.surname ?? ""}`,
+            )
+          : (left.gatheringDate ?? left.recordedAt).localeCompare(
+              right.gatheringDate ?? right.recordedAt,
+            );
+      return direction === "ASC" ? comparison : -comparison;
+    });
+    return jsonOk({
+      invitees,
     });
   } catch {
     return jsonError("internal_error", 500);

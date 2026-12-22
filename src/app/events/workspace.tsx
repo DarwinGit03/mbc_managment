@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { TableAction } from "@/app/components/table-action";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
@@ -323,7 +324,9 @@ export function EventsWorkspace({
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 font-semibold">Sharing</th>
                   {!readOnly && (permissions.update || permissions.delete) && (
-                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                    <th className="sticky right-0 bg-stone-50 px-4 py-3 text-right font-semibold">
+                      Actions
+                    </th>
                   )}
                 </tr>
               </thead>
@@ -441,23 +444,23 @@ export function EventsWorkspace({
                         </span>
                       </td>
                       {!readOnly && (permissions.update || permissions.delete) && (
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex flex-wrap justify-end gap-3">
+                        <td className="sticky right-0 bg-white px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
                             {permissions.update && (
-                              <button
+                              <TableAction
+                                icon="edit"
+                                label={`Edit ${event.title}`}
                                 onClick={() => openForm(event)}
-                                className="font-medium text-emerald-800 hover:underline"
-                              >
-                                Edit
-                              </button>
+                                tone="green"
+                              />
                             )}
                             {role === "admin" && permissions.delete && (
-                              <button
+                              <TableAction
+                                icon="delete"
+                                label={`Delete ${event.title}`}
                                 onClick={() => void remove(event)}
-                                className="text-red-700 hover:underline"
-                              >
-                                Delete
-                              </button>
+                                tone="red"
+                              />
                             )}
                           </div>
                         </td>

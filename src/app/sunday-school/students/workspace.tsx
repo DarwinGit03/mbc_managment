@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { PhotoCaptureActions } from "@/app/components/photo-capture-actions";
 import { PhotoPreview } from "@/app/components/photo-preview";
+import { TableAction } from "@/app/components/table-action";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
@@ -11,6 +12,7 @@ import { apiErrorMessage } from "@/lib/client/api-error";
 import { uppercaseText } from "@/lib/text-format";
 import type { Role } from "@/lib/domain";
 import type { ModuleActionAccess } from "@/lib/server/module-access";
+import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
 
 type Center = { id: number; name: string };
 type Student = {
@@ -60,10 +62,12 @@ export function SundaySchoolStudentsWorkspace({
   const [students, setStudents] = useState<Student[]>([]);
   const [search, setSearch] = useState("");
   const [centerFilter, setCenterFilter] = useState("all");
+  const [page, setPage] = useState(1);
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
+  const [syncingSheet, setSyncingSheet] = useState(false);
   const [showCenterForm, setShowCenterForm] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,6 +115,14 @@ export function SundaySchoolStudentsWorkspace({
         return matchesSearch && matchesCenter;
       }),
     [centerFilter, search, students],
+  );
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(visibleStudents.length / TABLE_PAGE_SIZE)),
+  );
+  const pageStudents = visibleStudents.slice(
+    (currentPage - 1) * TABLE_PAGE_SIZE,
+    currentPage * TABLE_PAGE_SIZE,
   );
 
   async function enrollStudent(event: FormEvent<HTMLFormElement>) {
@@ -188,6 +200,35 @@ export function SundaySchoolStudentsWorkspace({
       );
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function syncGoogleSheet() {
+    if (
+      !(await confirm({
+        title: "Sync Sunday School enrollments?",
+        message:
+          "This will read the connected Google Sheet, add new students, and update matching students’ details. Review the selected sheet before continuing.",
+        confirmLabel: "Sync enrollments",
+      }))
+    ) {
+      return;
+    }
+    setSyncingSheet(true);
+    setError("");
+    try {
+      const response = await fetch("/api/sunday-school/sync-google-sheet", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not sync the Google Sheet."));
+      setShowImport(false);
+      setNotice(
+        `Sync complete: ${data.imported} enrolled, ${data.updated} updated, ${data.skipped} unchanged rows skipped.`,
+      );
+      await loadDirectory();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not sync the Google Sheet.");
+    } finally {
+      setSyncingSheet(false);
     }
   }
 
@@ -523,7 +564,10 @@ export function SundaySchoolStudentsWorkspace({
             <input
               className={`${inputClass} flex-1`}
               id="student-search"
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
               placeholder="Search by student, center, or contact..."
               value={search}
             />
@@ -533,7 +577,10 @@ export function SundaySchoolStudentsWorkspace({
             <select
               className={`${inputClass} sm:max-w-64`}
               id="student-center-filter"
-              onChange={(event) => setCenterFilter(event.target.value)}
+              onChange={(event) => {
+                setCenterFilter(event.target.value);
+                setPage(1);
+              }}
               value={centerFilter}
             >
               <option value="all">All centers</option>
@@ -555,11 +602,11 @@ export function SundaySchoolStudentsWorkspace({
                   <th className="px-4 py-3">Contact person</th>
                   <th className="px-4 py-3">Contact number</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="sticky right-0 bg-stone-50 px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {visibleStudents.map((student) => (
+                {pageStudents.map((student) => (
                   <tr key={student.id}>
                     <td className="px-4 py-3 font-medium">
                       <div className="flex items-center gap-3">
@@ -604,28 +651,26 @@ export function SundaySchoolStudentsWorkspace({
                         {student.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-3">
+                    <td className="sticky right-0 bg-white px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
                         {permissions.update && (
-                          <button
-                            className="font-medium text-emerald-900 hover:underline"
+                          <TableAction
+                            icon="edit"
+                            label={`Edit ${studentName(student)}`}
+                            tone="green"
                             onClick={() => {
                               setEditingStudent(student);
                             }}
-                            type="button"
-                          >
-                            Edit
-                          </button>
+                          />
                         )}
                         {permissions.delete && (
-                          <button
-                            className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                          <TableAction
+                            icon="delete"
+                            label={`Delete ${studentName(student)}`}
+                            tone="red"
                             disabled={deletingStudentId === student.id}
                             onClick={() => void deleteStudent(student)}
-                            type="button"
-                          >
-                            {deletingStudentId === student.id ? "Deleting..." : "Delete"}
-                          </button>
+                          />
                         )}
                       </div>
                     </td>
@@ -650,6 +695,12 @@ export function SundaySchoolStudentsWorkspace({
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={visibleStudents.length}
+            onPageChange={setPage}
+            itemLabel="students"
+          />
         </section>
       </div>
 
@@ -1029,6 +1080,21 @@ export function SundaySchoolStudentsWorkspace({
             >
               Download CSV template
             </button>
+            <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+              <p className="text-sm text-stone-700">
+                Pull the latest responses from the connected private Google Sheet. Students are
+                matched by name and center; changed birthday and contact details are updated, and
+                new students are enrolled. Blank sheet fields leave saved details unchanged.
+              </p>
+              <button
+                className="mt-3 rounded-xl border border-emerald-800 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-white disabled:cursor-wait disabled:opacity-60"
+                disabled={syncingSheet || importing}
+                onClick={() => void syncGoogleSheet()}
+                type="button"
+              >
+                {syncingSheet ? "Syncing responses…" : "Sync from Google Sheet"}
+              </button>
+            </div>
             <form className="mt-5" onSubmit={importStudents}>
               <label className="block text-sm font-medium">
                 Student spreadsheet

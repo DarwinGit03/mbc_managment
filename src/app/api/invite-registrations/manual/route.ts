@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (record.activityType === "event_invitation" && record.eventId) {
       const [events] = await connection.execute<ActivityRow[]>(
         `SELECT id, title, DATE(starts_at) AS starts_at, status FROM events
-        WHERE id = ? AND status = 'upcoming' AND starts_at >= CURRENT_TIMESTAMP LIMIT 1`,
+        WHERE id = ? AND status IN ('upcoming', 'ongoing', 'completed') LIMIT 1`,
         [record.eventId],
       );
       const event = events[0];

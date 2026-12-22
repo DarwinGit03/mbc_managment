@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { FeedbackToast } from "@/app/components/feedback";
+import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
+import { TableAction } from "@/app/components/table-action";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import {
@@ -45,6 +47,19 @@ export function RolesWorkspace({ displayName }: { displayName: string }) {
   const [matrix, setMatrix] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
+  const [permissionPage, setPermissionPage] = useState(1);
+  const permissionRows = MODULES.flatMap((module) =>
+    PERMISSION_ACTIONS.map((action) => ({ module, action })),
+  );
+  const permissionPageCount = Math.max(1, Math.ceil(permissionRows.length / TABLE_PAGE_SIZE));
+  const currentPermissionPage = Math.min(permissionPage, permissionPageCount);
+  const pagePermissionRows = permissionRows.slice(
+    (currentPermissionPage - 1) * TABLE_PAGE_SIZE,
+    currentPermissionPage * TABLE_PAGE_SIZE,
+  );
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(roles.length / TABLE_PAGE_SIZE)));
+  const pageRoles = roles.slice((currentPage - 1) * TABLE_PAGE_SIZE, currentPage * TABLE_PAGE_SIZE);
 
   const load = useCallback(async () => {
     try {
@@ -63,6 +78,7 @@ export function RolesWorkspace({ displayName }: { displayName: string }) {
   }, [load]);
 
   function openRole(role: RoleRecord) {
+    setPermissionPage(1);
     setSelected(role);
     const next: Record<string, boolean> = {};
     for (const moduleItem of MODULES)
@@ -111,6 +127,7 @@ export function RolesWorkspace({ displayName }: { displayName: string }) {
   }
 
   function openRoleFromPermissions(role: RoleRecord, rows: Permission[]) {
+    setPermissionPage(1);
     setSelected(role);
     const next: Record<string, boolean> = {};
     for (const moduleItem of MODULES) {
@@ -220,11 +237,11 @@ export function RolesWorkspace({ displayName }: { displayName: string }) {
                   <th className="px-4 py-3">Users</th>
                   <th className="px-4 py-3">Permissions</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Action</th>
+                  <th className="sticky right-0 bg-stone-50 px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {roles.map((role, index) => (
+                {pageRoles.map((role, index) => (
                   <tr
                     key={role.id}
                     className={`border-b border-stone-100 last:border-0 ${index % 2 ? "bg-stone-50/70" : "bg-white"}`}
@@ -248,20 +265,27 @@ export function RolesWorkspace({ displayName }: { displayName: string }) {
                         {role.isActive ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openRole(role)}
-                        className="rounded-md border border-blue-500 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-50"
-                      >
-                        Manage access
-                      </button>
+                    <td className="sticky right-0 bg-white px-4 py-3 text-right">
+                      <div className="flex justify-end">
+                        <TableAction
+                          icon="access"
+                          label={`Manage access for ${role.name}`}
+                          onClick={() => openRole(role)}
+                          tone="blue"
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={currentPage}
+            totalItems={roles.length}
+            onPageChange={setPage}
+            itemLabel="roles"
+          />
         </section>
       </div>
       {(selected || creating) && (
@@ -421,67 +445,68 @@ export function RolesWorkspace({ displayName }: { displayName: string }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {MODULES.flatMap((module) =>
-                        PERMISSION_ACTIONS.map((action) => {
-                          const allowed = matrix[`${module.key}:${action}`] ?? false;
-                          const hardAllowed =
-                            action === "view"
-                              ? canRoleViewModule(selected?.baseRole ?? "member", module.key)
-                              : canRolePerformModuleAction(
-                                  selected?.baseRole ?? "member",
-                                  module.key,
-                                  action,
-                                );
-                          return (
-                            <tr
-                              key={`${module.key}:${action}`}
-                              className="border-t border-stone-200"
-                            >
-                              <td className="px-4 py-3">
-                                <strong className="block capitalize">
-                                  {action} {module.label}
-                                </strong>
-                                <span className="text-xs text-stone-500">
-                                  {module.label} ·{" "}
-                                  {action === "view"
-                                    ? "View records and lists."
-                                    : `${action} records in this module.`}
-                                </span>
-                              </td>
-                              <td className="px-3 py-3">
-                                {hardAllowed ? "Grantable" : "Not granted"}
-                              </td>
-                              <td className="px-3 py-3">
-                                <span
-                                  className={`rounded-md px-2 py-1 text-xs font-semibold ${allowed && hardAllowed ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"}`}
-                                >
-                                  {allowed && hardAllowed ? "Allowed" : "Denied"}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3">
-                                <select
-                                  aria-label={`${action} ${module.label}`}
-                                  disabled={selected?.isSystem || !hardAllowed}
-                                  value={allowed ? "allow" : "deny"}
-                                  onChange={(event) =>
-                                    setMatrix((current) => ({
-                                      ...current,
-                                      [`${module.key}:${action}`]: event.target.value === "allow",
-                                    }))
-                                  }
-                                  className="w-full rounded-md border border-stone-200 bg-white px-2 py-2 disabled:bg-stone-100"
-                                >
-                                  <option value="allow">Allowed</option>
-                                  <option value="deny">Denied</option>
-                                </select>
-                              </td>
-                            </tr>
-                          );
-                        }),
-                      )}
+                      {pagePermissionRows.map(({ module, action }) => {
+                        const allowed = matrix[`${module.key}:${action}`] ?? false;
+                        const hardAllowed =
+                          action === "view"
+                            ? canRoleViewModule(selected?.baseRole ?? "member", module.key)
+                            : canRolePerformModuleAction(
+                                selected?.baseRole ?? "member",
+                                module.key,
+                                action,
+                              );
+                        return (
+                          <tr key={`${module.key}:${action}`} className="border-t border-stone-200">
+                            <td className="px-4 py-3">
+                              <strong className="block capitalize">
+                                {action} {module.label}
+                              </strong>
+                              <span className="text-xs text-stone-500">
+                                {module.label} ·{" "}
+                                {action === "view"
+                                  ? "View records and lists."
+                                  : `${action} records in this module.`}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3">
+                              {hardAllowed ? "Grantable" : "Not granted"}
+                            </td>
+                            <td className="px-3 py-3">
+                              <span
+                                className={`rounded-md px-2 py-1 text-xs font-semibold ${allowed && hardAllowed ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-600"}`}
+                              >
+                                {allowed && hardAllowed ? "Allowed" : "Denied"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <select
+                                aria-label={`${action} ${module.label}`}
+                                disabled={selected?.isSystem || !hardAllowed}
+                                value={allowed ? "allow" : "deny"}
+                                onChange={(event) =>
+                                  setMatrix((current) => ({
+                                    ...current,
+                                    [`${module.key}:${action}`]: event.target.value === "allow",
+                                  }))
+                                }
+                                className="w-full rounded-md border border-stone-200 bg-white px-2 py-2 disabled:bg-stone-100"
+                              >
+                                <option value="allow">Allowed</option>
+                                <option value="deny">Denied</option>
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
+                <Pagination
+                  currentPage={currentPermissionPage}
+                  totalItems={permissionRows.length}
+                  onPageChange={setPermissionPage}
+                  itemLabel="permissions"
+                />
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 p-4">
                   <p className="text-xs text-stone-500">
                     System roles are fixed. Custom role grants never bypass underlying role checks.

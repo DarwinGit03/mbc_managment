@@ -5,10 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { BrandLogo } from "@/app/components/brand-logo";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
 import { SearchableSelect } from "@/app/components/searchable-select";
+import { TableAction } from "@/app/components/table-action";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import type { Role } from "@/lib/domain";
 import type { ModuleActionAccess } from "@/lib/server/module-access";
+import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
 
 type InviteRegistration = {
   id: number;
@@ -42,7 +44,8 @@ type HistoryItem = {
   createdAt: string;
 };
 type GatheringInvitee = {
-  historyId: number;
+  historyId: string;
+  recordType: "Member" | "Invite";
   firstName: string;
   surname: string | null;
   invitedBy: string | null;
@@ -127,24 +130,22 @@ function GatheringSelect({
   value?: string;
   onChange?: (value: string) => void;
 }) {
+  const options = gatherings.map((gathering) => ({
+    value: String(gathering.id),
+    label: `${gathering.title} · ${gathering.startsAt.slice(0, 10)} · ${gathering.status}`,
+  }));
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-stone-700">Gathering *</span>
-      <select
-        className={inputClass}
-        name={name}
-        required={required}
-        value={value}
-        onChange={onChange ? (event) => onChange(event.target.value) : undefined}
-        defaultValue={value === undefined ? "" : undefined}
-      >
-        <option value="">Choose a gathering</option>
-        {gatherings.map((gathering) => (
-          <option key={gathering.id} value={gathering.id}>
-            {gathering.title} · {gathering.startsAt.slice(0, 10)}
-          </option>
-        ))}
-      </select>
+      <SearchableSelect
+        options={options}
+        value={value ?? ""}
+        onChange={onChange ?? (() => undefined)}
+        placeholder="Search gatherings..."
+        inputClassName={inputClass}
+        disabled={gatherings.length === 0}
+      />
+      {name && <input type="hidden" name={name} value={value ?? ""} required={required} />}
       {gatherings.length === 0 && (
         <span className="mt-1 block text-xs text-amber-800">
           Create a gathering first in the Gatherings module.
@@ -171,11 +172,15 @@ export function InviteRegistrationsWorkspace({
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [deleteHistoryItem, setDeleteHistoryItem] = useState<HistoryItem | null>(null);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [importEventId, setImportEventId] = useState("");
+  const [syncEventId, setSyncEventId] = useState("");
+  const [syncingGoogleSheets, setSyncingGoogleSheets] = useState(false);
   const [activityType, setActivityType] = useState<ActivityType>("event_invitation");
   const [showManualForm, setShowManualForm] = useState(false);
   const [showActivityManager, setShowActivityManager] = useState(false);
   const [discipleshipActivityId, setDiscipleshipActivityId] = useState("");
+  const [activityEventId, setActivityEventId] = useState("");
   const [activityDate, setActivityDate] = useState("");
   const [savingActivityCatalog, setSavingActivityCatalog] = useState(false);
   const [historyPerson, setHistoryPerson] = useState<InviteRegistration | null>(null);
@@ -191,6 +196,8 @@ export function InviteRegistrationsWorkspace({
   const [savingManual, setSavingManual] = useState(false);
   const [savingActivity, setSavingActivity] = useState(false);
   const [gatheringReportId, setGatheringReportId] = useState("");
+  const [gatheringSearch, setGatheringSearch] = useState("");
+  const [gatheringPage, setGatheringPage] = useState(1);
   const [gatheringReportSort, setGatheringReportSort] = useState<"date" | "name">("date");
   const [gatheringReportDirection, setGatheringReportDirection] = useState<"asc" | "desc">("desc");
   const [gatheringInvitees, setGatheringInvitees] = useState<GatheringInvitee[]>([]);
@@ -259,12 +266,48 @@ export function InviteRegistrationsWorkspace({
         .includes(query),
     );
   }, [registrations, search]);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(visibleRegistrations.length / TABLE_PAGE_SIZE)),
+  );
+  const pageRegistrations = visibleRegistrations.slice(
+    (currentPage - 1) * TABLE_PAGE_SIZE,
+    currentPage * TABLE_PAGE_SIZE,
+  );
+  const normalizedGatheringSearch = gatheringSearch.trim().toLocaleLowerCase();
+  const visibleGatheringInvitees = gatheringInvitees.filter((invitee) =>
+    [
+      invitee.firstName,
+      invitee.surname,
+      invitee.invitedBy,
+      invitee.contactNumber,
+      invitee.email,
+      invitee.recordType,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLocaleLowerCase()
+      .includes(normalizedGatheringSearch),
+  );
+  const gatheringInviteCount = gatheringInvitees.filter(
+    (invitee) => invitee.recordType === "Invite",
+  ).length;
+  const gatheringMemberCount = gatheringInvitees.filter(
+    (invitee) => invitee.recordType === "Member",
+  ).length;
+  const gatheringCurrentPage = Math.min(
+    gatheringPage,
+    Math.max(1, Math.ceil(visibleGatheringInvitees.length / TABLE_PAGE_SIZE)),
+  );
+  const pageGatheringInvitees = visibleGatheringInvitees.slice(
+    (gatheringCurrentPage - 1) * TABLE_PAGE_SIZE,
+    gatheringCurrentPage * TABLE_PAGE_SIZE,
+  );
 
-  const upcomingGatherings = useMemo(
+  const eligibleGatherings = useMemo(
     () =>
-      gatherings.filter(
-        (gathering) =>
-          gathering.status === "upcoming" && new Date(gathering.startsAt).getTime() >= Date.now(),
+      gatherings.filter((gathering) =>
+        ["upcoming", "ongoing", "completed"].includes(gathering.status),
       ),
     [gatherings],
   );
@@ -393,6 +436,45 @@ export function InviteRegistrationsWorkspace({
     }
   }
 
+  async function syncGoogleSheets() {
+    if (!syncEventId || syncingGoogleSheets) return;
+    const gathering = eligibleGatherings.find((item) => String(item.id) === syncEventId);
+    if (!gathering) return;
+    const confirmed = await confirmation.confirm({
+      title: "Sync invite registrations?",
+      message: `Invite rows from the configured Google Sheets will be added to ${gathering.title} (${gathering.startsAt.slice(0, 10)}). Member rows will update member profiles and be recorded as registrations for this gathering. This records registrations, not attendance.`,
+      confirmLabel: "Sync registrations",
+    });
+    if (!confirmed) return;
+    setSyncingGoogleSheets(true);
+    try {
+      const response = await fetch("/api/invite-registrations/sync-google-sheets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId: Number(syncEventId) }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not sync Google Sheets."));
+      }
+      setToast({
+        message: `Sync complete: ${data.imported} invitees added, ${data.updated} invitees updated, ${data.members} members added, ${data.membersUpdated} members updated.`,
+        kind: "success",
+      });
+      setShowUploadModal(false);
+      setSyncEventId("");
+      await loadRegistrations();
+      if (gatheringReportId === syncEventId) await loadGatheringReport(syncEventId);
+    } catch (cause) {
+      setToast({
+        message: cause instanceof Error ? cause.message : "Could not sync Google Sheets.",
+        kind: "error",
+      });
+    } finally {
+      setSyncingGoogleSheets(false);
+    }
+  }
+
   async function registerManually(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -427,6 +509,7 @@ export function InviteRegistrationsWorkspace({
         throw new Error(apiErrorMessage(data, "Could not save invite registration."));
       setShowManualForm(false);
       setActivityType("event_invitation");
+      setActivityEventId("");
       setToast({ message: "Invite registration and history saved successfully.", kind: "success" });
       await loadRegistrations();
     } catch (cause) {
@@ -443,6 +526,7 @@ export function InviteRegistrationsWorkspace({
     setHistoryPerson(person);
     setHistory([]);
     setActivityType("event_invitation");
+    setActivityEventId("");
     setDiscipleshipActivityId("");
     setActivityDate(todayLocalDate());
     setHistoryLoading(true);
@@ -484,6 +568,7 @@ export function InviteRegistrationsWorkspace({
       const data = await response.json();
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not load gathering records."));
       setGatheringInvitees(data.invitees as GatheringInvitee[]);
+      setGatheringSearch("");
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not load gathering records.",
@@ -843,6 +928,31 @@ export function InviteRegistrationsWorkspace({
                   download it as Microsoft Excel (.xlsx). Each imported row will be added to the
                   selected gathering history.
                 </p>
+                <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+                  <h3 className="font-semibold text-blue-950">Sync from Google Sheets</h3>
+                  <p className="mt-1 text-sm leading-5 text-blue-900">
+                    Choose the gathering first. Invite rows are recorded in Invite Registration;
+                    Member rows update member profiles and appear in this gathering’s registration
+                    report.
+                  </p>
+                  <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div className="flex-1">
+                      <GatheringSelect
+                        gatherings={eligibleGatherings}
+                        value={syncEventId}
+                        onChange={setSyncEventId}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className={buttonClass}
+                      disabled={!syncEventId || syncingGoogleSheets}
+                      onClick={() => void syncGoogleSheets()}
+                    >
+                      {syncingGoogleSheets ? "Syncing…" : "Sync Google Sheets"}
+                    </button>
+                  </div>
+                </div>
                 <Link
                   href="/api/invite-registrations/template"
                   download
@@ -881,7 +991,7 @@ export function InviteRegistrationsWorkspace({
                       )}
                     </div>
                     <GatheringSelect
-                      gatherings={gatherings}
+                      gatherings={eligibleGatherings}
                       value={importEventId}
                       onChange={(value) => void checkImportDuplicates(value)}
                     />
@@ -952,7 +1062,10 @@ export function InviteRegistrationsWorkspace({
                   type="search"
                   placeholder="Search name, email, or inviter…"
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
                 />
               </label>
             </div>
@@ -978,11 +1091,13 @@ export function InviteRegistrationsWorkspace({
                       <th className="px-4 py-3 font-semibold">Invited by</th>
                       <th className="px-4 py-3 font-semibold">Contact</th>
                       <th className="px-4 py-3 font-semibold">History</th>
-                      <th className="px-4 py-3 text-right font-semibold">Action</th>
+                      <th className="sticky right-0 bg-stone-50 px-4 py-3 text-right font-semibold">
+                        Action
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
-                    {visibleRegistrations.map((entry) => (
+                    {pageRegistrations.map((entry) => (
                       <tr
                         key={entry.id}
                         className="align-middle transition-colors hover:bg-stone-50/70"
@@ -1001,60 +1116,51 @@ export function InviteRegistrationsWorkspace({
                           <p className="mt-1 text-xs text-stone-500">{entry.email || "No email"}</p>
                         </td>
                         <td className="px-4 py-3">{entry.historyCount} activities</td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="sticky right-0 bg-white px-4 py-3 text-right">
                           <div className="flex flex-wrap justify-end gap-2">
                             {permissions.update && (
-                              <button
-                                className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
-                                type="button"
+                              <TableAction
+                                label="Edit record"
+                                icon="edit"
+                                tone="neutral"
                                 onClick={() => {
                                   setMergeMode(false);
                                   setEditPerson(entry);
                                 }}
-                              >
-                                Edit record
-                              </button>
+                              />
                             )}
                             {permissions.update && permissions.delete && (
-                              <button
-                                className="rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-50"
-                                type="button"
+                              <TableAction
+                                label="Merge records"
+                                icon="merge"
+                                tone="amber"
                                 onClick={() => {
                                   setMergeMode(true);
                                   setEditPerson(entry);
                                 }}
-                              >
-                                Merge records
-                              </button>
+                              />
                             )}
-                            <button
-                              className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50"
-                              type="button"
+                            <TableAction
+                              label={`View history (${entry.historyCount} activities)`}
+                              icon="history"
+                              tone="blue"
                               onClick={() => void openHistory(entry)}
-                            >
-                              View history
-                            </button>
+                            />
                             {entry.memberId && permissions.create ? (
-                              <Link
-                                className="rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50"
+                              <TableAction
+                                icon="member"
+                                label="View member record"
                                 href={`/members/${entry.memberId}`}
-                              >
-                                View member
-                              </Link>
+                                tone="green"
+                              />
                             ) : !entry.memberId && permissions.create ? (
-                              <button
-                                className="rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-50 disabled:opacity-50"
-                                type="button"
+                              <TableAction
+                                label="Add as member"
+                                icon="member"
+                                tone="green"
                                 disabled={!entry.surname}
-                                title={
-                                  !entry.surname
-                                    ? "Add a surname before creating a member record."
-                                    : undefined
-                                }
                                 onClick={() => setConvertPerson(entry)}
-                              >
-                                Add as member
-                              </button>
+                              />
                             ) : null}
                           </div>
                         </td>
@@ -1066,7 +1172,7 @@ export function InviteRegistrationsWorkspace({
             )}
             {!loading && visibleRegistrations.length > 0 && (
               <div className="hidden">
-                {visibleRegistrations.map((entry) => (
+                {pageRegistrations.map((entry) => (
                   <article
                     key={entry.id}
                     className="rounded-xl border border-stone-200 bg-white p-4"
@@ -1133,6 +1239,14 @@ export function InviteRegistrationsWorkspace({
             <p className="mt-3 text-xs text-stone-500">
               Showing {visibleRegistrations.length} of {registrations.length} invitees.
             </p>
+            {!loading && visibleRegistrations.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalItems={visibleRegistrations.length}
+                onPageChange={setPage}
+                itemLabel="invitees"
+              />
+            )}
           </div>
 
           <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
@@ -1147,18 +1261,19 @@ export function InviteRegistrationsWorkspace({
               <div className="grid w-full gap-3 sm:max-w-2xl sm:grid-cols-[minmax(0,1fr)_150px_150px]">
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-stone-600">Gathering</span>
-                  <select
-                    className={inputClass}
+                  <SearchableSelect
+                    options={eligibleGatherings.map((gathering) => ({
+                      value: String(gathering.id),
+                      label: `${gathering.title} · ${gathering.startsAt.slice(0, 10)} · ${gathering.status}`,
+                    }))}
                     value={gatheringReportId}
-                    onChange={(event) => void loadGatheringReport(event.target.value)}
-                  >
-                    <option value="">Choose a gathering</option>
-                    {gatherings.map((gathering) => (
-                      <option key={gathering.id} value={gathering.id}>
-                        {gathering.title} · {gathering.startsAt.slice(0, 10)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => {
+                      setGatheringPage(1);
+                      void loadGatheringReport(value);
+                    }}
+                    placeholder="Search gatherings..."
+                    inputClassName={inputClass}
+                  />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-stone-600">Sort by</span>
@@ -1168,6 +1283,7 @@ export function InviteRegistrationsWorkspace({
                     onChange={(event) => {
                       const sort = event.target.value as "date" | "name";
                       setGatheringReportSort(sort);
+                      setGatheringPage(1);
                       if (gatheringReportId) void loadGatheringReport(gatheringReportId, sort);
                     }}
                   >
@@ -1205,34 +1321,72 @@ export function InviteRegistrationsWorkspace({
                   No invite records for this gathering yet.
                 </p>
               ) : (
-                <div className="mt-5 overflow-x-auto rounded-xl border border-stone-200">
-                  <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-                    <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
-                      <tr>
-                        <th className="px-4 py-3 font-semibold">Invitee</th>
-                        <th className="px-4 py-3 font-semibold">Invited by</th>
-                        <th className="px-4 py-3 font-semibold">Contact</th>
-                        <th className="px-4 py-3 font-semibold">Gathering date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {gatheringInvitees.map((invitee) => (
-                        <tr key={invitee.historyId}>
-                          <td className="px-4 py-3 font-medium">
-                            {[invitee.firstName, invitee.surname].filter(Boolean).join(" ")}
-                          </td>
-                          <td className="px-4 py-3">{invitee.invitedBy || "—"}</td>
-                          <td className="px-4 py-3">
-                            {invitee.contactNumber || invitee.email || "—"}
-                          </td>
-                          <td className="px-4 py-3">
-                            {invitee.gatheringDate || "Date not recorded"}
-                          </td>
+                <>
+                  <div
+                    className="mt-4 flex flex-wrap gap-2"
+                    aria-label="Gathering registration totals"
+                  >
+                    <span className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-900">
+                      {gatheringInviteCount} invites
+                    </span>
+                    <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-900">
+                      {gatheringMemberCount} members
+                    </span>
+                    <span className="rounded-full bg-stone-100 px-3 py-1.5 text-sm font-medium text-stone-700">
+                      {gatheringInvitees.length} total registrations
+                    </span>
+                  </div>
+                  <label className="mt-4 block max-w-md">
+                    <span className="mb-1 block text-xs font-medium text-stone-600">
+                      Search registration list
+                    </span>
+                    <input
+                      className={inputClass}
+                      value={gatheringSearch}
+                      onChange={(event) => {
+                        setGatheringPage(1);
+                        setGatheringSearch(event.target.value);
+                      }}
+                      placeholder="Search name, contact, or record type..."
+                    />
+                  </label>
+                  <div className="mt-5 overflow-x-auto rounded-xl border border-stone-200">
+                    <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                      <thead className="bg-stone-50 text-xs uppercase tracking-wide text-stone-500">
+                        <tr>
+                          <th className="px-4 py-3 font-semibold">Invitee</th>
+                          <th className="px-4 py-3 font-semibold">Record type</th>
+                          <th className="px-4 py-3 font-semibold">Invited by</th>
+                          <th className="px-4 py-3 font-semibold">Contact</th>
+                          <th className="px-4 py-3 font-semibold">Gathering date</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {pageGatheringInvitees.map((invitee) => (
+                          <tr key={invitee.historyId}>
+                            <td className="px-4 py-3 font-medium">
+                              {[invitee.firstName, invitee.surname].filter(Boolean).join(" ")}
+                            </td>
+                            <td className="px-4 py-3">{invitee.recordType}</td>
+                            <td className="px-4 py-3">{invitee.invitedBy || "—"}</td>
+                            <td className="px-4 py-3">
+                              {invitee.contactNumber || invitee.email || "—"}
+                            </td>
+                            <td className="px-4 py-3">
+                              {invitee.gatheringDate || "Date not recorded"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <Pagination
+                    currentPage={gatheringCurrentPage}
+                    totalItems={visibleGatheringInvitees.length}
+                    onPageChange={setGatheringPage}
+                    itemLabel="gathering invitees"
+                  />
+                </>
               ))}
           </div>
         </section>
@@ -1303,7 +1457,11 @@ export function InviteRegistrationsWorkspace({
                 </label>
                 {activityType === "event_invitation" ? (
                   <div className="mt-3">
-                    <GatheringSelect gatherings={upcomingGatherings} />
+                    <GatheringSelect
+                      gatherings={eligibleGatherings}
+                      value={activityEventId}
+                      onChange={setActivityEventId}
+                    />
                   </div>
                 ) : (
                   <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -1321,6 +1479,12 @@ export function InviteRegistrationsWorkspace({
                         placeholder="Search discipleship activities..."
                         inputClassName={inputClass}
                       />
+                      {discipleshipActivities.length === 0 && (
+                        <p className="mt-2 text-sm text-amber-800">
+                          No discipleship activities are set up yet. Add an activity to make it
+                          selectable.
+                        </p>
+                      )}
                       <button
                         className="mt-2 text-sm font-semibold text-blue-900 hover:underline"
                         onClick={() => setShowActivityManager(true)}
@@ -1624,7 +1788,11 @@ export function InviteRegistrationsWorkspace({
                     <option value="discipleship">Discipleship</option>
                   </select>
                   {activityType === "event_invitation" ? (
-                    <GatheringSelect gatherings={gatherings} />
+                    <GatheringSelect
+                      gatherings={eligibleGatherings}
+                      value={activityEventId}
+                      onChange={setActivityEventId}
+                    />
                   ) : (
                     <>
                       <label className="block">
@@ -1641,6 +1809,12 @@ export function InviteRegistrationsWorkspace({
                           placeholder="Search discipleship activities..."
                           inputClassName={inputClass}
                         />
+                        {discipleshipActivities.length === 0 && (
+                          <p className="mt-2 text-sm text-amber-800">
+                            No discipleship activities are set up yet. Add an activity to make it
+                            selectable.
+                          </p>
+                        )}
                         <button
                           className="mt-2 text-sm font-semibold text-blue-900 hover:underline"
                           onClick={() => setShowActivityManager(true)}

@@ -23,18 +23,19 @@ export async function GET(_request: Request, context: RouteContext) {
   try {
     const member = await findMember(id);
     if (!member) return jsonError("not_found", 404);
-    const [history] = await db.execute<
-      (RowDataPacket & {
-        id: number;
-        activity_type: "event_invitation" | "personal_follow_up";
-        activity_name: string;
-        activity_date: string | null;
-        notes: string | null;
-        created_by_name: string;
-        created_at: string;
-      })[]
-    >(
-      `SELECT history.id, history.activity_type, history.activity_name,
+    const [[history], [memberHistory]] = await Promise.all([
+      db.execute<
+        (RowDataPacket & {
+          id: number;
+          activity_type: "event_invitation" | "personal_follow_up";
+          activity_name: string;
+          activity_date: string | null;
+          notes: string | null;
+          created_by_name: string;
+          created_at: string;
+        })[]
+      >(
+        `SELECT history.id, history.activity_type, history.activity_name,
               DATE_FORMAT(history.activity_date, '%Y-%m-%d') AS activity_date,
               history.notes, history.created_by_name,
               DATE_FORMAT(history.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
@@ -43,8 +44,44 @@ export async function GET(_request: Request, context: RouteContext) {
          ON history.invite_registration_id = invitee.id
        WHERE invitee.member_id = ?
        ORDER BY history.activity_date DESC, history.created_at DESC, history.id DESC`,
-      [id],
-    );
+        [id],
+      ),
+      db.execute<
+        (RowDataPacket & {
+          id: number;
+          activity_type: "gathering_registration" | "follow_up";
+          activity_name: string;
+          activity_date: string | null;
+          notes: string | null;
+          next_follow_up_date: string | null;
+          created_by_name: string;
+          created_at: string;
+        })[]
+      >(
+        `SELECT history.id, 'follow_up' AS activity_type,
+                COALESCE(history.shepherding_type_name, type.name, 'Member follow-up') AS activity_name,
+                DATE_FORMAT(history.created_at, '%Y-%m-%d') AS activity_date,
+                history.action_note AS notes,
+                DATE_FORMAT(history.next_follow_up_date, '%Y-%m-%d') AS next_follow_up_date,
+                history.created_by_name,
+                DATE_FORMAT(history.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+         FROM member_followups history
+         LEFT JOIN member_shepherding_types type ON type.id = history.shepherding_type_id
+         WHERE history.member_id = ?
+         UNION ALL
+         SELECT registration.id, 'gathering_registration' AS activity_type,
+                event.title AS activity_name,
+                DATE_FORMAT(event.starts_at, '%Y-%m-%d') AS activity_date,
+                NULL AS notes, NULL AS next_follow_up_date,
+                registration.created_by_name,
+                DATE_FORMAT(registration.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+         FROM member_event_registrations registration
+         INNER JOIN events event ON event.id = registration.event_id
+         WHERE registration.member_id = ?
+         ORDER BY created_at DESC, id DESC`,
+        [id, id],
+      ),
+    ]);
     return jsonOk({
       member,
       inviteHistory: history.map((item) => ({
@@ -53,6 +90,16 @@ export async function GET(_request: Request, context: RouteContext) {
         activityName: item.activity_name,
         activityDate: item.activity_date,
         notes: item.notes,
+        recordedBy: item.created_by_name,
+        recordedAt: item.created_at,
+      })),
+      memberHistory: memberHistory.map((item) => ({
+        id: item.id,
+        activityType: item.activity_type,
+        activityName: item.activity_name,
+        activityDate: item.activity_date,
+        notes: item.notes,
+        nextFollowUpDate: item.next_follow_up_date,
         recordedBy: item.created_by_name,
         recordedAt: item.created_at,
       })),

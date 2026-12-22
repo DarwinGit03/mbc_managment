@@ -52,6 +52,16 @@ const ERROR_MESSAGES: Record<string, string> = {
     "Fix the highlighted rows in the spreadsheet and upload again.",
   sunday_school_import_duplicates:
     "Some rows match students already enrolled. Review the rows and upload again.",
+  sunday_school_google_not_configured:
+    "Google Sheets sync is not configured yet. Ask the administrator to add the private sheet settings.",
+  sunday_school_google_sync_failed:
+    "The Google Sheet could not be read. Check the sheet sharing and sync settings, then try again.",
+  sunday_school_google_sheet_not_found:
+    "Google could not find the configured spreadsheet. Copy the exact link from Google Sheets and check the spreadsheet ID in .env.local.",
+  sunday_school_google_access_denied:
+    "Google denied access to the spreadsheet. Enable the Google Sheets API and share the sheet with the configured service account as Viewer.",
+  sunday_school_google_range_invalid:
+    "The response tab or cell range is invalid. Check SUNDAY_SCHOOL_GOOGLE_SHEET_RANGE in .env.local.",
   invite_file_required: "Choose an Excel or CSV file to upload.",
   invite_file_size: "The file is empty or larger than the 5 MB upload limit.",
   invite_file_type: "Upload an Excel workbook (.xlsx or .xls) or CSV file.",
@@ -68,6 +78,28 @@ const ERROR_MESSAGES: Record<string, string> = {
   member_import_invalid_rows: "Fix the highlighted rows in the spreadsheet and upload again.",
   member_import_duplicates:
     "Some rows match members already in the directory. Review the rows and upload again.",
+  member_google_not_configured:
+    "Member Google Sheets sync is not configured. Add one or more spreadsheet IDs to MEMBERS_GOOGLE_SPREADSHEET_IDS in .env.local.",
+  invite_google_not_configured:
+    "Invite Google Sheets sync is not configured. Add one or more spreadsheet IDs to INVITE_GOOGLE_SPREADSHEET_IDS in .env.local.",
+  member_google_sync_failed:
+    "The member Google Sheet could not be read. Check the sheet sharing and sync settings, then try again.",
+  member_google_sheet_not_found:
+    "Google could not find one of the configured member spreadsheets. Check its ID in .env.local.",
+  member_google_access_denied:
+    "Google denied access to one of the member spreadsheets. Share every sheet with the configured service account as Viewer.",
+  member_google_range_invalid:
+    "The member response tab or cell range is invalid. Check MEMBERS_GOOGLE_SHEET_RANGE in .env.local.",
+  member_google_headers_missing:
+    "Each member sheet must include First name and Last name columns in its first row.",
+  member_google_record_type_invalid:
+    "Record type must be Member or Invite. Blank values are treated as Member.",
+  invite_google_invalid_rows:
+    "One or more Invite rows have invalid values. Check names, email, phone, birthday, and contact fields.",
+  member_google_invalid_rows:
+    "One or more member rows have invalid values. Check email, phone, birthday, and status fields in the configured sheets.",
+  member_google_ambiguous_records:
+    "A full name appears more than once without an email or birthday. Add an email or birthday to distinguish those members before syncing.",
   profile_image_required: "Choose a profile photo to upload.",
   profile_image_size: "The profile photo must be 5 MB or smaller.",
   profile_image_type: "Choose a JPEG, PNG, or WebP image.",
@@ -92,6 +124,9 @@ const ERROR_MESSAGES: Record<string, string> = {
     "These invitee records are linked to different member records, so they cannot be merged.",
   invite_duplicate_name_requires_merge:
     "Another invitee already has this name. Select that record in the merge field to combine the histories.",
+  member_merge_target_invalid: "Choose a different member to keep the merged record.",
+  member_merge_account_conflict:
+    "Both member records are linked to separate sign-in accounts. Unlink one account before merging them.",
   public_prayer_unavailable:
     "Prayer requests are temporarily unavailable. Please contact the church directly.",
   prayer_comment_not_found:

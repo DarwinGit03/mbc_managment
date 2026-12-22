@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const visibility = memberView ? "status IN ('upcoming', 'ongoing', 'completed')" : "";
     const sqlWhere = [visibility, where.sql.replace(/^WHERE\s*/, "")].filter(Boolean).join(" AND ");
     const [rows] = await db.execute<EventRow[]>(
-      `SELECT ${eventColumns} FROM events ${sqlWhere ? `WHERE ${sqlWhere}` : ""} ORDER BY starts_at DESC, id DESC LIMIT 200`,
+      `SELECT ${eventColumns} FROM events ${sqlWhere ? `WHERE ${sqlWhere}` : ""} ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 200`,
       where.values,
     );
     return jsonOk({ events: rows.map(toEvent), truncated: rows.length === 200 });

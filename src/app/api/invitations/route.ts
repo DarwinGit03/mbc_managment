@@ -41,7 +41,7 @@ export async function GET(request: Request) {
   try {
     await synchronizeEventStatuses();
     const [rows] = await db.execute<InviteRow[]>(
-      `${selectInvite} ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY i.created_at DESC, i.id DESC LIMIT 300`,
+      `${selectInvite} ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY i.updated_at DESC, i.created_at DESC, i.id DESC LIMIT 300`,
       values,
     );
     return jsonOk({

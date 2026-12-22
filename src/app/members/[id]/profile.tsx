@@ -48,10 +48,21 @@ type FormValues = Omit<
 
 type InviteHistoryItem = {
   id: number;
-  activityType: "event_invitation" | "personal_follow_up";
+  activityType: "event_invitation" | "personal_follow_up" | "discipleship";
   activityName: string;
   activityDate: string | null;
   notes: string | null;
+  recordedBy: string;
+  recordedAt: string;
+};
+
+type MemberHistoryItem = {
+  id: number;
+  activityType: "gathering_registration" | "follow_up";
+  activityName: string;
+  activityDate: string | null;
+  notes: string | null;
+  nextFollowUpDate: string | null;
   recordedBy: string;
   recordedAt: string;
 };
@@ -88,6 +99,8 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
   const isNew = id === undefined;
   const [person, setPerson] = useState<Person | null>(null);
   const [inviteHistory, setInviteHistory] = useState<InviteHistoryItem[]>([]);
+  const [memberHistory, setMemberHistory] = useState<MemberHistoryItem[]>([]);
+  const [activeHistoryTab, setActiveHistoryTab] = useState<"member" | "invite">("member");
   const [people, setPeople] = useState<Pick<Person, "id" | "firstName" | "lastName">[]>([]);
   const [positionOptions, setPositionOptions] = useState<
     { id: number; name: string; isActive: boolean }[]
@@ -140,6 +153,7 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
           const loaded: Person = profileData.member;
           setPerson(loaded);
           setInviteHistory(profileData.inviteHistory ?? []);
+          setMemberHistory(profileData.memberHistory ?? []);
           setForm({
             firstName: loaded.firstName,
             lastName: loaded.lastName,
@@ -164,6 +178,7 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
         } else {
           setPerson(null);
           setInviteHistory([]);
+          setMemberHistory([]);
           setForm(emptyForm);
         }
       } catch (cause) {
@@ -731,9 +746,10 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                 <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h2 className="text-lg font-semibold">Invite history</h2>
+                      <h2 className="text-lg font-semibold">Member and invite history</h2>
                       <p className="mt-1 text-sm text-stone-500">
-                        Invitations and follow-ups recorded before this person became a member.
+                        Review this member’s follow-ups, gathering registrations, and linked invite
+                        history.
                       </p>
                     </div>
                     <Link
@@ -743,12 +759,71 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                       Open invite registrations
                     </Link>
                   </div>
-                  {inviteHistory.length === 0 ? (
+                  <div className="mt-5 flex gap-2 border-b border-stone-200" role="tablist">
+                    {(
+                      [
+                        ["member", "Member history"],
+                        ["invite", "Invite history"],
+                      ] as const
+                    ).map(([tab, label]) => (
+                      <button
+                        aria-selected={activeHistoryTab === tab}
+                        className={`border-b-2 px-3 py-2 text-sm font-medium ${activeHistoryTab === tab ? "border-emerald-800 text-emerald-900" : "border-transparent text-stone-500 hover:text-stone-800"}`}
+                        key={tab}
+                        onClick={() => setActiveHistoryTab(tab)}
+                        role="tab"
+                        type="button"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {activeHistoryTab === "member" && memberHistory.length === 0 ? (
+                    <p className="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">
+                      No member follow-ups or gathering registrations have been recorded.
+                    </p>
+                  ) : activeHistoryTab === "member" ? (
+                    <ol className="mt-5 space-y-3" role="tabpanel">
+                      {memberHistory.map((item) => (
+                        <li
+                          key={`${item.activityType}-${item.id}`}
+                          className="rounded-xl border border-stone-200 px-4 py-3"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="font-medium">{item.activityName}</p>
+                              <p className="mt-1 text-xs text-stone-500">
+                                {item.activityType === "gathering_registration"
+                                  ? "Gathering registration"
+                                  : "Member follow-up"}
+                                {item.activityDate
+                                  ? ` · ${new Date(`${item.activityDate}T00:00:00`).toLocaleDateString()}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <p className="text-xs text-stone-500">
+                              Recorded by {item.recordedBy} · {item.recordedAt}
+                            </p>
+                          </div>
+                          {item.notes && (
+                            <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
+                              {item.notes}
+                            </p>
+                          )}
+                          {item.nextFollowUpDate && (
+                            <p className="mt-2 text-xs text-amber-800">
+                              Next follow-up: {item.nextFollowUpDate}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : inviteHistory.length === 0 ? (
                     <p className="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">
                       No invite history is linked to this member yet.
                     </p>
                   ) : (
-                    <ol className="mt-5 space-y-3">
+                    <ol className="mt-5 space-y-3" role="tabpanel">
                       {inviteHistory.map((item) => (
                         <li key={item.id} className="rounded-xl border border-stone-200 px-4 py-3">
                           <div className="flex flex-wrap items-start justify-between gap-2">

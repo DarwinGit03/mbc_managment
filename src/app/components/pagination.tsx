@@ -1,6 +1,8 @@
 "use client";
 
-export const TABLE_PAGE_SIZE = 15;
+import { TABLE_PAGE_SIZE } from "@/lib/table-config";
+
+export { TABLE_PAGE_SIZE };
 
 export function Pagination({
   currentPage,

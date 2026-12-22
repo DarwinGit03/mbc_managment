@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 
 export function FeedbackToast({
   message,
@@ -11,6 +12,8 @@ export function FeedbackToast({
   kind: "success" | "error" | "info";
   onDismiss: () => void;
 }) {
+  const pathname = usePathname();
+  const previousPathnameRef = useRef(pathname);
   const dismissRef = useRef(onDismiss);
   useEffect(() => {
     dismissRef.current = onDismiss;
@@ -20,6 +23,24 @@ export function FeedbackToast({
     const timer = window.setTimeout(() => dismissRef.current(), 4500);
     return () => window.clearTimeout(timer);
   }, [message]);
+  useEffect(() => {
+    if (previousPathnameRef.current !== pathname) {
+      previousPathnameRef.current = pathname;
+      dismissRef.current();
+    }
+  }, [pathname]);
+  useEffect(() => {
+    function dismissOnPageExit() {
+      dismissRef.current();
+    }
+
+    window.addEventListener("pagehide", dismissOnPageExit);
+    window.addEventListener("pageshow", dismissOnPageExit);
+    return () => {
+      window.removeEventListener("pagehide", dismissOnPageExit);
+      window.removeEventListener("pageshow", dismissOnPageExit);
+    };
+  }, []);
 
   if (!message) return null;
   const success = kind === "success";

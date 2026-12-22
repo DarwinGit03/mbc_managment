@@ -149,7 +149,7 @@ For any new create/update/delete flow, implement the API authorization and schem
 ## 5. Database and deployment flow
 
 1. Create `chms_db` with `utf8mb4` and configure `.env.local` from `.env.example`.
-2. Apply migration scripts in phase order. The recent chain is Phase 37, Phase 38, Phase 39, then Phase 40 for password recovery. Apply earlier phase scripts required by the current feature set before them.
+2. Apply migration scripts in phase order. The recent chain is Phase 37, Phase 38, Phase 39, Phase 40 for password recovery, Phase 41 for invite update timestamps, and Phase 42 for member gathering registration history. Apply earlier phase scripts required by the current feature set before them.
 3. Run the app with Node.js 22.13+ using `npm run dev` locally or `npm run build` and `npm run start` for production.
 4. Check `GET /api/health` for database connectivity. It does not reveal credentials or connection strings.
 5. Back up MySQL and uploaded files. Profile images are private; event posters are public. Keep `.env.local`, private uploads, database dumps, and SMTP credentials out of source control.
@@ -215,3 +215,12 @@ Single-account concurrency is capped at eight; multi-user concurrency is capped 
 - Add an authorization check for every new API method; test direct URL/API access as well as UI visibility.
 - Remove dead code only after confirming it has no route, migration, UI, or compatibility references.
 - Update this file when a module gains a route, permission, or user-visible lifecycle step.
+
+## 8. Directory list conventions
+
+- Use the shared `TABLE_PAGE_SIZE` value from `src/lib/table-config.ts` for record lists. The current standard is 10 rows per page.
+- Order mutable records by `updated_at DESC`, then `created_at DESC` and `id DESC` when those columns exist. Use the created timestamp for records without an update timestamp.
+- After a successful create or update, refresh the directory so the newest record appears first. Keep filters and pagination behavior consistent with the shared `Pagination` component.
+- Keep fixed attendance grids and permission matrices usable as grids; paginate their record rows with the same 10-row standard when the list grows.
+- Sunday School can sync from its configured single sheet. Members can sync from up to 10 private sheets listed in `MEMBERS_GOOGLE_SPREADSHEET_IDS`, separated by commas or line breaks, using a shared `MEMBERS_GOOGLE_SHEET_RANGE`.
+- Google Sheet sync matches existing members by email, then name and birthday, then an unambiguous full name. Empty optional cells preserve saved member values; new rows are added and changed rows are updated.

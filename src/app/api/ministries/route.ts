@@ -35,7 +35,7 @@ export async function GET() {
         LEFT JOIN ministry_members mm ON mm.ministry_id = ministry.id
         LEFT JOIN members roster_member ON roster_member.id = mm.member_id AND roster_member.status = 'active'
         GROUP BY ministry.id, ministry.name, ministry.description, ministry.leader_member_id, ministry.is_active, leader.first_name, leader.last_name
-        ORDER BY ministry.name`),
+        ORDER BY ministry.updated_at DESC, ministry.created_at DESC, ministry.id DESC`),
       db.execute<(RowDataPacket & { id: number; name: string; is_active: number })[]>(
         "SELECT id, name, is_active FROM church_positions ORDER BY name",
       ),

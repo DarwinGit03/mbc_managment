@@ -34,7 +34,7 @@ export async function GET(request: Request) {
        FROM members m
        LEFT JOIN church_positions p ON p.id = m.church_position_id
        ${where.sql.replace(/\b(status|first_name|last_name|email|id)\b/g, "m.$1")}
-       ORDER BY m.created_at DESC, m.id DESC
+       ORDER BY m.updated_at DESC, m.created_at DESC, m.id DESC
        LIMIT 500`,
       where.values,
     );

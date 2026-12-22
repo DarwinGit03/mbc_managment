@@ -64,7 +64,7 @@ export async function GET() {
       db.execute<UserRow[]>(
         `SELECT users.id, users.email, users.username, users.member_id, users.display_name,
           users.role, users.is_active, users.created_at, users.access_role_id
-         FROM users ORDER BY users.created_at DESC LIMIT 500`,
+         FROM users ORDER BY users.updated_at DESC, users.created_at DESC, users.id DESC LIMIT 500`,
       ),
       db.execute<
         MemberOption[]

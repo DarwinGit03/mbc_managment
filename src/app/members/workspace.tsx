@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { PhotoPreview } from "@/app/components/photo-preview";
+import { TableAction } from "@/app/components/table-action";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { MEMBER_STATUSES, type MemberStatus, type Role } from "@/lib/domain";
@@ -15,6 +16,7 @@ type MemberItem = {
   id: number;
   firstName: string;
   lastName: string;
+  preferredName: string | null;
   email: string | null;
   phone: string | null;
   profileImageUrl: string | null;
@@ -50,7 +52,12 @@ export function MemberWorkspace({
   const [showImport, setShowImport] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
+  const [syncingGoogleSheets, setSyncingGoogleSheets] = useState(false);
   const [truncated, setTruncated] = useState(false);
+  const [mergeSource, setMergeSource] = useState<MemberItem | null>(null);
+  const [mergeTargetId, setMergeTargetId] = useState("");
+  const [mergeSearch, setMergeSearch] = useState("");
+  const [merging, setMerging] = useState(false);
   const confirmation = useConfirmDialog();
   const currentPage = Math.min(page, Math.max(1, Math.ceil(members.length / TABLE_PAGE_SIZE)));
   const pageMembers = members.slice(
@@ -108,6 +115,49 @@ export function MemberWorkspace({
     }
   }
 
+  async function mergeMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!mergeSource || !mergeTargetId) return;
+    const target = members.find((member) => member.id === Number(mergeTargetId));
+    if (!target) {
+      setError("Choose a member record to keep.");
+      return;
+    }
+    if (
+      !(await confirmation.confirm({
+        title: "Merge member records?",
+        message: `Keep ${target.firstName} ${target.lastName} and move ${mergeSource.firstName} ${mergeSource.lastName}'s event registrations, attendance, ministry links, follow-ups, and invite history to that record. The duplicate member record will then be deleted.`,
+        confirmLabel: "Merge records",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+    setMerging(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/members/${mergeSource.id}/merge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mergeIntoId: target.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not merge member records."));
+      setMergeSource(null);
+      setMergeTargetId("");
+      setMergeSearch("");
+      setPage(1);
+      setNotice(
+        `${mergeSource.firstName} ${mergeSource.lastName} was merged into ${target.firstName} ${target.lastName}.`,
+      );
+      await loadMembers();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not merge member records.");
+    } finally {
+      setMerging(false);
+    }
+  }
+
   function downloadTemplate() {
     const content = [
       "First name,Last name,Email,Contact number,Birthday,Address,Status",
@@ -137,12 +187,45 @@ export function MemberWorkspace({
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not import members."));
       setShowImport(false);
       setImportFile(null);
+      setPage(1);
       setNotice(`${data.imported} members were enrolled successfully.`);
       await loadMembers();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not import members.");
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function syncGoogleSheets() {
+    if (
+      !(await confirmation.confirm({
+        title: "Sync member records from Google Sheets?",
+        message:
+          "Member rows will update or add member profiles. Invite rows are left for the Invite Registration sync. Blank cells keep saved member details unchanged.",
+        confirmLabel: "Sync members",
+      }))
+    ) {
+      return;
+    }
+    setSyncingGoogleSheets(true);
+    setError("");
+    try {
+      const response = await fetch("/api/members/sync-google-sheets", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(data, "Could not sync member Google Sheets."));
+      }
+      setShowImport(false);
+      setPage(1);
+      setNotice(
+        `Sync complete: ${data.imported} added, ${data.updated} updated, ${data.skipped} unchanged skipped.`,
+      );
+      await loadMembers();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not sync member Google Sheets.");
+    } finally {
+      setSyncingGoogleSheets(false);
     }
   }
 
@@ -251,7 +334,9 @@ export function MemberWorkspace({
                   <th className="px-3 py-3 font-medium">Name</th>
                   <th className="px-3 py-3 font-medium">Contact</th>
                   <th className="px-3 py-3 font-medium">Status</th>
-                  <th className="px-3 py-3 text-right font-medium">Actions</th>
+                  <th className="sticky right-0 bg-stone-50 px-3 py-3 text-right font-medium">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -327,21 +412,37 @@ export function MemberWorkspace({
                           {member.status}
                         </span>
                       </td>
-                      <td className="px-3 py-4 text-right">
-                        <Link
-                          href={`/members/${member.id}`}
-                          className="px-2 py-1 text-emerald-800 hover:underline"
-                        >
-                          {permissions.update ? "Open profile" : "View profile"}
-                        </Link>
-                        {role === "admin" && permissions.delete && (
-                          <button
-                            onClick={() => void deleteMember(member)}
-                            className="px-2 py-1 text-red-700 hover:underline"
-                          >
-                            Delete
-                          </button>
-                        )}
+                      <td className="sticky right-0 bg-white px-3 py-4 text-right">
+                        <div className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+                          <TableAction
+                            icon="view"
+                            label={permissions.update ? "Open profile" : "View profile"}
+                            href={`/members/${member.id}`}
+                            tone="green"
+                          />
+                          {role === "admin" && permissions.delete && (
+                            <>
+                              <TableAction
+                                icon="merge"
+                                label={`Merge duplicate for ${member.firstName} ${member.lastName}`}
+                                onClick={() => {
+                                  setMergeSource(member);
+                                  setMergeTargetId("");
+                                  setMergeSearch("");
+                                  setQuery("");
+                                  setStatusFilter("");
+                                }}
+                                tone="amber"
+                              />
+                              <TableAction
+                                icon="delete"
+                                label={`Delete ${member.firstName} ${member.lastName}`}
+                                onClick={() => void deleteMember(member)}
+                                tone="red"
+                              />
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -361,7 +462,9 @@ export function MemberWorkspace({
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-stone-950/45 p-4"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !importing) setShowImport(false);
+            if (event.target === event.currentTarget && !importing && !syncingGoogleSheets) {
+              setShowImport(false);
+            }
           }}
           role="presentation"
         >
@@ -388,7 +491,7 @@ export function MemberWorkspace({
               <button
                 aria-label="Close upload dialog"
                 className="rounded-lg px-2 py-1 text-stone-500 hover:bg-stone-100"
-                disabled={importing}
+                disabled={importing || syncingGoogleSheets}
                 onClick={() => setShowImport(false)}
                 type="button"
               >
@@ -402,6 +505,21 @@ export function MemberWorkspace({
             >
               Download CSV template
             </button>
+            <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+              <p className="text-sm text-stone-700">
+                Sync up to 10 connected Google Sheets. Match by email, name and birthday, or a
+                unique full name. Changed details are updated and new people are added. Blank cells
+                keep existing member values.
+              </p>
+              <button
+                className="mt-3 rounded-xl border border-emerald-800 px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-white disabled:cursor-wait disabled:opacity-60"
+                disabled={syncingGoogleSheets || importing}
+                onClick={() => void syncGoogleSheets()}
+                type="button"
+              >
+                {syncingGoogleSheets ? "Syncing Google Sheets…" : "Sync from Google Sheets"}
+              </button>
+            </div>
             <form className="mt-5" onSubmit={importMembers}>
               <label className="block text-sm font-medium">
                 Member spreadsheet
@@ -419,7 +537,7 @@ export function MemberWorkspace({
               <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
                   className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-semibold text-stone-700"
-                  disabled={importing}
+                  disabled={importing || syncingGoogleSheets}
                   onClick={() => setShowImport(false)}
                   type="button"
                 >
@@ -427,10 +545,113 @@ export function MemberWorkspace({
                 </button>
                 <button
                   className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                  disabled={importing || !importFile}
+                  disabled={importing || syncingGoogleSheets || !importFile}
                   type="submit"
                 >
                   {importing ? "Checking and saving…" : "Validate and enroll"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+      {mergeSource && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/45 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !merging) setMergeSource(null);
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="member-merge-title"
+            aria-modal="true"
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:p-6"
+            role="dialog"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-800">
+                  Merge duplicate members
+                </p>
+                <h2 className="mt-1 text-xl font-semibold" id="member-merge-title">
+                  Choose the record to keep
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-stone-600">
+                  The duplicate being merged is{" "}
+                  <strong>
+                    {mergeSource.firstName} {mergeSource.lastName}
+                  </strong>
+                  . Search for the person's main record, including a nickname or alternate spelling,
+                  then select it below.
+                </p>
+              </div>
+              <button
+                aria-label="Close merge dialog"
+                className="rounded-lg px-2 py-1 text-stone-500 hover:bg-stone-100"
+                disabled={merging}
+                onClick={() => setMergeSource(null)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <form className="mt-5 space-y-4" onSubmit={(event) => void mergeMember(event)}>
+              <label className="block text-sm font-medium">
+                Find the member record to keep
+                <input
+                  className="mt-2 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm outline-none focus:border-amber-700"
+                  onChange={(event) => setMergeSearch(event.target.value)}
+                  placeholder="Search name, nickname, email, or phone"
+                  type="search"
+                  value={mergeSearch}
+                />
+              </label>
+              <label className="block text-sm font-medium">
+                Main member record
+                <select
+                  className="mt-2 w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm"
+                  onChange={(event) => setMergeTargetId(event.target.value)}
+                  required
+                  value={mergeTargetId}
+                >
+                  <option value="">Choose the record to keep</option>
+                  {members
+                    .filter((member) => member.id !== mergeSource.id)
+                    .filter((member) => {
+                      const searchText =
+                        `${member.firstName} ${member.lastName} ${member.preferredName ?? ""} ${member.email ?? ""} ${member.phone ?? ""}`.toLowerCase();
+                      return searchText.includes(mergeSearch.trim().toLowerCase());
+                    })
+                    .map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.firstName} {member.lastName}
+                        {member.preferredName ? ` (${member.preferredName})` : ""}
+                        {member.email ? ` · ${member.email}` : ""}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
+                The kept record retains its name. Event registrations, attendance, ministry roles,
+                member follow-ups, and invite history are moved over. Details that are blank on the
+                kept record are filled from the duplicate. The duplicate record is deleted.
+              </div>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-semibold text-stone-700 disabled:opacity-50"
+                  disabled={merging}
+                  onClick={() => setMergeSource(null)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button
+                  className="rounded-xl bg-amber-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  disabled={merging || !mergeTargetId}
+                  type="submit"
+                >
+                  {merging ? "Merging records…" : "Review and merge"}
                 </button>
               </div>
             </form>

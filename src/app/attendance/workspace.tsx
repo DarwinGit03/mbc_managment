@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { MEMBER_STATUSES, type MemberStatus, type MeetingType, type Role } from "@/lib/domain";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
+import { TableAction } from "@/app/components/table-action";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
 import { SearchableSelect } from "@/app/components/searchable-select";
 import { LogoutButton } from "@/app/dashboard/logout-button";
@@ -815,19 +816,12 @@ export function AttendanceWorkspace({
                       </td>
                       <td className="px-3 py-4">
                         {permissions.create && (
-                          <button
-                            type="button"
+                          <TableAction
+                            icon="followup"
+                            label={`Record follow-up for ${member.firstName} ${member.lastName}`}
                             onClick={() => void openFollowup(member)}
-                            className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="grid size-4 place-items-center rounded-full bg-emerald-800 text-sm leading-none text-white"
-                            >
-                              +
-                            </span>
-                            <span>Follow up</span>
-                          </button>
+                            tone="green"
+                          />
                         )}
                         <span className="mt-1 block whitespace-nowrap text-xs text-stone-500">
                           {member.lastFollowUpDate

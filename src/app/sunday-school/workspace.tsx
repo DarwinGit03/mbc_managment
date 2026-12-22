@@ -8,6 +8,7 @@ import { LogoutButton } from "@/app/dashboard/logout-button";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import type { Role } from "@/lib/domain";
 import type { ModuleActionAccess } from "@/lib/server/module-access";
+import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
 
 type Center = { id: number; name: string };
 type Student = {
@@ -127,6 +128,7 @@ export function SundaySchoolWorkspace({
   const [showCenterSummary, setShowCenterSummary] = useState(false);
   const [query, setQuery] = useState("");
   const [centerFilter, setCenterFilter] = useState("all");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [savingDate, setSavingDate] = useState("");
   const [pendingDrafts, setPendingDrafts] = useState<Record<string, boolean>>({});
@@ -247,6 +249,19 @@ export function SundaySchoolWorkspace({
           );
         }),
     [finalizedSundays, visibleStudents, weekStates],
+  );
+  const pageCount = Math.max(
+    1,
+    Math.ceil((tab === "present" ? visibleStudents.length : monitoring.length) / TABLE_PAGE_SIZE),
+  );
+  const currentPage = Math.min(page, pageCount);
+  const pageStudents = visibleStudents.slice(
+    (currentPage - 1) * TABLE_PAGE_SIZE,
+    currentPage * TABLE_PAGE_SIZE,
+  );
+  const pageMonitoring = monitoring.slice(
+    (currentPage - 1) * TABLE_PAGE_SIZE,
+    currentPage * TABLE_PAGE_SIZE,
   );
 
   async function saveAttendance(date: string, finalize: boolean, presentIds?: number[]) {
@@ -435,7 +450,10 @@ export function SundaySchoolWorkspace({
                 Search students
                 <input
                   className={`${inputClass} mt-2`}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setPage(1);
+                  }}
                   placeholder="Student or center..."
                   value={query}
                 />
@@ -444,7 +462,10 @@ export function SundaySchoolWorkspace({
                 Center
                 <select
                   className={`${inputClass} mt-2`}
-                  onChange={(event) => setCenterFilter(event.target.value)}
+                  onChange={(event) => {
+                    setCenterFilter(event.target.value);
+                    setPage(1);
+                  }}
                   value={centerFilter}
                 >
                   <option value="all">All centers</option>
@@ -653,7 +674,7 @@ export function SundaySchoolWorkspace({
                   </div>
 
                   <div className="hidden">
-                    {visibleStudents.map((student) => (
+                    {pageStudents.map((student) => (
                       <article
                         className="rounded-xl border border-stone-200 bg-white p-3"
                         key={student.id}
@@ -775,7 +796,7 @@ export function SundaySchoolWorkspace({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
-                        {visibleStudents.map((student) => {
+                        {pageStudents.map((student) => {
                           const checked = (selected[activeMobileWeek] ?? new Set<number>()).has(
                             student.id,
                           );
@@ -878,7 +899,7 @@ export function SundaySchoolWorkspace({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
-                        {visibleStudents.map((student) => (
+                        {pageStudents.map((student) => (
                           <tr key={student.id}>
                             <th className="sticky left-0 z-10 min-w-28 border-b border-stone-100 bg-white px-2 py-2 text-left font-medium sm:min-w-56 sm:px-4 sm:py-3">
                               <span className="block">{studentName(student)}</span>
@@ -975,9 +996,11 @@ export function SundaySchoolWorkspace({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
-                      {monitoring.map((item, index) => (
+                      {pageMonitoring.map((item, index) => (
                         <tr key={item.student.id}>
-                          <td className="px-4 py-3 text-stone-500">{index + 1}</td>
+                          <td className="px-4 py-3 text-stone-500">
+                            {(currentPage - 1) * TABLE_PAGE_SIZE + index + 1}
+                          </td>
                           <td className="px-4 py-3 font-medium">{studentName(item.student)}</td>
                           <td className="px-4 py-3 text-stone-600">{item.student.centerName}</td>
                           <td className="px-4 py-3">
@@ -998,6 +1021,12 @@ export function SundaySchoolWorkspace({
               )}
             </div>
           )}
+          <Pagination
+            currentPage={currentPage}
+            totalItems={tab === "present" ? visibleStudents.length : monitoring.length}
+            onPageChange={setPage}
+            itemLabel={tab === "present" ? "students" : "monitoring records"}
+          />
         </section>
       </div>
       <FeedbackToast

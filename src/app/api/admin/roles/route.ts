@@ -30,7 +30,7 @@ export async function GET() {
        LEFT JOIN role_module_permissions AS role_permission
          ON role_permission.role_id = access_role.id
        GROUP BY access_role.id
-       ORDER BY access_role.is_system DESC, access_role.name ASC`,
+       ORDER BY access_role.is_system DESC, access_role.updated_at DESC, access_role.id DESC`,
     );
     const [permissions] = await db.execute<
       (RowDataPacket & {

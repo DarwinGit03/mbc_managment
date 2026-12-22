@@ -50,7 +50,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       db.execute<EventRow[]>(
         `SELECT id, title, DATE_FORMAT(starts_at, '%Y-%m-%d %H:%i:%s') AS starts_at, status
         FROM events
-        WHERE status = 'upcoming' AND starts_at >= CURRENT_TIMESTAMP
+        WHERE status IN ('upcoming', 'ongoing', 'completed')
         ORDER BY starts_at, id
         LIMIT 200`,
       ),
@@ -109,7 +109,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (activity.activityType === "event_invitation" && activity.eventId) {
       const [events] = await db.execute<EventRow[]>(
         `SELECT id, title, DATE(starts_at) AS starts_at, status FROM events
-        WHERE id = ? AND status = 'upcoming' AND starts_at >= CURRENT_TIMESTAMP LIMIT 1`,
+        WHERE id = ? AND status IN ('upcoming', 'ongoing', 'completed') LIMIT 1`,
         [activity.eventId],
       );
       const event = events[0];

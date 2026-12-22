@@ -4,11 +4,13 @@ import Link from "next/link";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { SearchableSelect } from "@/app/components/searchable-select";
+import { TableAction } from "@/app/components/table-action";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import { FeedbackToast, useConfirmDialog } from "@/app/components/feedback";
 import { LogoutButton } from "@/app/dashboard/logout-button";
 import type { Role } from "@/lib/domain";
 import type { ModuleActionAccess } from "@/lib/server/module-access";
+import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
 
 type MemberOption = { id: number; name: string };
 type Ministry = {
@@ -45,6 +47,7 @@ export function MinistriesWorkspace({
   const [selectedMinistry, setSelectedMinistry] = useState<Ministry | null>(null);
   const [positionDialog, setPositionDialog] = useState(false);
   const [listQuery, setListQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [memberQuery, setMemberQuery] = useState("");
   const [positionName, setPositionName] = useState("");
   const [error, setError] = useState("");
@@ -92,6 +95,14 @@ export function MinistriesWorkspace({
         })
       : ministries;
   }, [ministries, members, listQuery]);
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(visibleMinistries.length / TABLE_PAGE_SIZE)),
+  );
+  const pageMinistries = visibleMinistries.slice(
+    (currentPage - 1) * TABLE_PAGE_SIZE,
+    currentPage * TABLE_PAGE_SIZE,
+  );
 
   function startCreate() {
     setEditingId(null);
@@ -304,7 +315,10 @@ export function MinistriesWorkspace({
                 className={`${inputClass} sm:max-w-xs`}
                 placeholder="Search ministry or person..."
                 value={listQuery}
-                onChange={(event) => setListQuery(event.target.value)}
+                onChange={(event) => {
+                  setListQuery(event.target.value);
+                  setPage(1);
+                }}
               />
             </div>
             {loading ? (
@@ -324,11 +338,11 @@ export function MinistriesWorkspace({
                       <th className="px-3 py-3">Head / leader</th>
                       <th className="px-3 py-3">Members</th>
                       <th className="px-3 py-3">Status</th>
-                      <th className="px-3 py-3 text-right">Actions</th>
+                      <th className="sticky right-0 bg-white px-3 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleMinistries.map((ministry) => (
+                    {pageMinistries.map((ministry) => (
                       <tr key={ministry.id} className="border-b border-stone-100 last:border-0">
                         <td className="px-3 py-4">
                           <p className="font-medium">{ministry.name}</p>
@@ -357,38 +371,44 @@ export function MinistriesWorkspace({
                             {ministry.isActive ? "Active" : "Inactive"}
                           </span>
                         </td>
-                        <td className="px-3 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => showMinistry(ministry)}
-                            className="px-2 py-1 text-stone-700 hover:underline"
-                          >
-                            View
-                          </button>
-                          {permissions.update && (
-                            <button
-                              type="button"
-                              onClick={() => startEdit(ministry)}
-                              className="px-2 py-1 font-medium text-emerald-800 hover:underline"
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {role === "admin" && permissions.delete && (
-                            <button
-                              type="button"
-                              onClick={() => void deleteMinistry(ministry)}
-                              className="px-2 py-1 text-red-700 hover:underline"
-                            >
-                              Remove
-                            </button>
-                          )}
+                        <td className="sticky right-0 bg-white px-3 py-4 text-right">
+                          <div className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
+                            <TableAction
+                              icon="view"
+                              label={`View ${ministry.name}`}
+                              onClick={() => showMinistry(ministry)}
+                            />
+                            {permissions.update && (
+                              <TableAction
+                                icon="edit"
+                                label={`Edit ${ministry.name}`}
+                                onClick={() => startEdit(ministry)}
+                                tone="green"
+                              />
+                            )}
+                            {role === "admin" && permissions.delete && (
+                              <TableAction
+                                icon="delete"
+                                label={`Remove ${ministry.name}`}
+                                onClick={() => void deleteMinistry(ministry)}
+                                tone="red"
+                              />
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+            {!loading && visibleMinistries.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalItems={visibleMinistries.length}
+                onPageChange={setPage}
+                itemLabel="ministries"
+              />
             )}
           </div>
           <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">

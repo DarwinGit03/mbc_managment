@@ -3,8 +3,7 @@ import { db } from "@/lib/db";
 import { requireSession } from "@/lib/server/session";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { prayerCreateSchema, prayerListQuerySchema } from "@/lib/validation/prayer";
-
-const PAGE_SIZE = 15;
+import { TABLE_PAGE_SIZE } from "@/lib/table-config";
 
 interface PrayerCountRow extends RowDataPacket {
   total_items: number;
@@ -67,16 +66,16 @@ export async function GET(request: Request) {
       values,
     );
     const totalItems = Number(countRows[0]?.total_items ?? 0);
-    const pageCount = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+    const pageCount = Math.max(1, Math.ceil(totalItems / TABLE_PAGE_SIZE));
     const page = Math.min(parsedQuery.data.page, pageCount);
     const [rows] = await db.execute<PrayerRow[]>(
       `SELECT ${columns}
        FROM prayer_requests p
        LEFT JOIN users u ON u.id = p.user_id
        WHERE ${where}
-       ORDER BY p.created_at DESC, p.id DESC
+       ORDER BY p.updated_at DESC, p.created_at DESC, p.id DESC
        LIMIT ? OFFSET ?`,
-      [...values, PAGE_SIZE, (page - 1) * PAGE_SIZE],
+      [...values, TABLE_PAGE_SIZE, (page - 1) * TABLE_PAGE_SIZE],
     );
     const publicRequestIds = rows.filter((row) => row.visibility === "public").map((row) => row.id);
     const commentsByRequest = new Map<number, PrayerCommentRow[]>();
@@ -97,7 +96,7 @@ export async function GET(request: Request) {
     }
     return jsonOk({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: TABLE_PAGE_SIZE,
       totalItems,
       requests: rows.map((r) => ({
         id: r.id,

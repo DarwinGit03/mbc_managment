@@ -46,15 +46,14 @@ export async function GET() {
         (SELECT COUNT(*) FROM invite_registration_history history
           WHERE history.invite_registration_id = person.id) AS history_count
         FROM invite_registrations person
-        ORDER BY person.created_at DESC, person.id DESC
+        ORDER BY person.updated_at DESC, person.created_at DESC, person.id DESC
         LIMIT 1000`,
       ),
       db.execute<GatheringRow[]>(
         `SELECT id, title, DATE_FORMAT(starts_at, '%Y-%m-%d %H:%i:%s') AS starts_at, status
         FROM events
         WHERE status IN ('upcoming', 'ongoing', 'completed')
-        ORDER BY starts_at DESC, id DESC
-        LIMIT 200`,
+        ORDER BY starts_at DESC, id DESC`,
       ),
     ]);
     return jsonOk({

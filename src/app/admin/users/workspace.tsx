@@ -10,6 +10,7 @@ import { FeedbackToast } from "@/app/components/feedback";
 import { useConfirmDialog } from "@/app/components/feedback";
 import { Pagination, TABLE_PAGE_SIZE } from "@/app/components/pagination";
 import { SearchableSelect } from "@/app/components/searchable-select";
+import { TableAction } from "@/app/components/table-action";
 import {
   canRoleViewModule,
   canRolePerformModuleAction,
@@ -75,8 +76,17 @@ export function UsersWorkspace({
   > | null>(null);
   const [savingModuleAccess, setSavingModuleAccess] = useState(false);
   const [page, setPage] = useState(1);
+  const [permissionPage, setPermissionPage] = useState(1);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(users.length / TABLE_PAGE_SIZE)));
   const pageUsers = users.slice((currentPage - 1) * TABLE_PAGE_SIZE, currentPage * TABLE_PAGE_SIZE);
+  const currentPermissionPage = Math.min(
+    permissionPage,
+    Math.max(1, Math.ceil(PERMISSION_CATALOG.length / TABLE_PAGE_SIZE)),
+  );
+  const pagePermissions = PERMISSION_CATALOG.slice(
+    (currentPermissionPage - 1) * TABLE_PAGE_SIZE,
+    currentPermissionPage * TABLE_PAGE_SIZE,
+  );
   const load = useCallback(async () => {
     try {
       const response = await fetch("/api/admin/users", { cache: "no-store" });
@@ -168,6 +178,7 @@ export function UsersWorkspace({
   }
 
   function openModuleAccess(user: Account) {
+    setPermissionPage(1);
     setAccessAccount(user);
     setModuleSelections(
       Object.fromEntries(
@@ -320,13 +331,13 @@ export function UsersWorkspace({
                     <th className="px-2 py-3">Username</th>
                     <th className="px-2 py-3">Role</th>
                     <th className="px-2 py-3">Status</th>
-                    <th className="px-2 py-3">Access</th>
+                    <th className="sticky right-0 bg-white px-2 py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageUsers.map((user) => (
                     <tr key={user.id} className="border-b border-stone-100 last:border-0">
-                      <td className="px-2 py-4">
+                      <td className="sticky right-0 bg-white px-2 py-4">
                         <p className="font-medium">{user.displayName}</p>
                         <p className="text-xs text-stone-500">{user.email ?? "No email on file"}</p>
                       </td>
@@ -345,26 +356,27 @@ export function UsersWorkspace({
                         </span>
                       </td>
                       <td className="px-2 py-4">
-                        {user.isActive && user.id !== currentUserId && (
-                          <button
-                            type="button"
-                            onClick={() => openModuleAccess(user)}
-                            className="mr-3 text-sm font-medium text-emerald-800 hover:underline"
-                          >
-                            Manage access
-                          </button>
-                        )}
-                        <button
-                          onClick={() => void update(user, { isActive: !user.isActive })}
-                          className="text-sm text-emerald-800 hover:underline"
-                          disabled={user.id === currentUserId}
-                        >
-                          {user.id === currentUserId
-                            ? "Current account"
-                            : user.isActive
-                              ? "Disable"
-                              : "Enable"}
-                        </button>
+                        <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                          {user.isActive && user.id !== currentUserId && (
+                            <TableAction
+                              icon="access"
+                              label={`Manage access for ${user.displayName}`}
+                              tone="blue"
+                              onClick={() => openModuleAccess(user)}
+                            />
+                          )}
+                          {user.id !== currentUserId && (
+                            <TableAction
+                              icon="toggle"
+                              label={`${user.isActive ? "Disable" : "Enable"} ${user.displayName}`}
+                              onClick={() => void update(user, { isActive: !user.isActive })}
+                              tone={user.isActive ? "amber" : "green"}
+                            />
+                          )}
+                          {user.id === currentUserId && (
+                            <span className="text-xs text-stone-500">Current account</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -584,7 +596,7 @@ export function UsersWorkspace({
                       </tr>
                     </thead>
                     <tbody>
-                      {PERMISSION_CATALOG.map((permission) => {
+                      {pagePermissions.map((permission) => {
                         const { moduleKey, action } = permission;
                         const isView = action === "view";
                         const moduleOverride = moduleSelections[moduleKey];
@@ -669,6 +681,12 @@ export function UsersWorkspace({
                       })}
                     </tbody>
                   </table>
+                  <Pagination
+                    currentPage={currentPermissionPage}
+                    totalItems={PERMISSION_CATALOG.length}
+                    onPageChange={setPermissionPage}
+                    itemLabel="permissions"
+                  />
                 </div>
                 <div className="shrink-0 border-t border-stone-200 bg-white px-4 py-3 sm:px-5">
                   <p className="mb-3 text-xs text-stone-500">
