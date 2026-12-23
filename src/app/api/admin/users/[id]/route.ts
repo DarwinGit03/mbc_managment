@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import type { RowDataPacket } from "mysql2";
 import { db } from "@/lib/db";
 import {
@@ -137,6 +138,14 @@ export async function PATCH(request: Request, context: RouteContext) {
         values.push(field === "isActive" ? (value ? 1 : 0) : (value as string));
       }
     }
+    if (parsed.data.username !== undefined) {
+      sets.push("username = ?");
+      values.push(parsed.data.username.toLowerCase());
+    }
+    if (parsed.data.password !== undefined) {
+      sets.push("password_hash = ?");
+      values.push(await bcrypt.hash(parsed.data.password, 8));
+    }
     if (assignedAccessRole && assignedAccessRole.id !== current.access_role_id) {
       sets.push("role = ?", "access_role_id = ?");
       values.push(assignedAccessRole.base_role, assignedAccessRole.id);
@@ -266,8 +275,15 @@ export async function PATCH(request: Request, context: RouteContext) {
         ),
       },
     });
-  } catch {
+  } catch (error) {
     await connection.rollback();
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ER_DUP_ENTRY"
+    )
+      return jsonError("account_already_exists", 409);
     return jsonError("internal_error", 500);
   } finally {
     connection.release();

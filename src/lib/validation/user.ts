@@ -18,6 +18,14 @@ export const userCreateSchema = z.object({
 export const userUpdateSchema = z
   .object({
     displayName: z.string().trim().min(1).max(160).optional(),
+    username: z
+      .string()
+      .trim()
+      .min(3)
+      .max(80)
+      .regex(/^[A-Za-z0-9._-]+$/)
+      .optional(),
+    password: passwordSchema.optional(),
     accessRoleId: z.number().int().positive().optional(),
     isActive: z.boolean().optional(),
     moduleOverrides: z

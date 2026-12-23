@@ -12,6 +12,7 @@ interface MemberRow extends RowDataPacket {
   last_name: string;
   preferred_name: string | null;
   status: (typeof MEMBER_STATUSES)[number];
+  enrolled_date: string;
   next_follow_up_date: string | null;
   last_follow_up_date: string | null;
 }
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
     const [[members], [sessions], [present]] = await Promise.all([
       db.execute<MemberRow[]>(
         `SELECT m.id, m.first_name, m.last_name, m.preferred_name, m.status,
+          DATE_FORMAT(m.created_at, '%Y-%m-%d') AS enrolled_date,
           (SELECT DATE_FORMAT(f.next_follow_up_date, '%Y-%m-%d') FROM member_followups f
            WHERE f.member_id = m.id ORDER BY f.created_at DESC, f.id DESC LIMIT 1) AS next_follow_up_date,
           (SELECT DATE_FORMAT(f.created_at, '%Y-%m-%d') FROM member_followups f
@@ -78,6 +80,7 @@ export async function GET(request: Request) {
         let consecutiveMisses = 0;
         let lastAttendedDate: string | null = null;
         for (const session of memberSessions) {
+          if (session.service_date < member.enrolled_date) continue;
           if (presentBySession.get(session.id)?.has(member.id)) {
             lastAttendedDate = session.service_date;
             break;
@@ -90,6 +93,7 @@ export async function GET(request: Request) {
       let sundayMisses = 0;
       let lastSundayAttended: string | null = null;
       for (const [date, services] of sundayDates) {
+        if (date < member.enrolled_date) continue;
         const worshipPresent = services.sunday_service
           ? (presentBySession.get(services.sunday_service.id)?.has(member.id) ?? false)
           : false;

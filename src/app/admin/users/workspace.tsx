@@ -66,6 +66,11 @@ export function UsersWorkspace({
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [accessAccount, setAccessAccount] = useState<Account | null>(null);
+  const [editAccount, setEditAccount] = useState<Account | null>(null);
+  const [editUsername, setEditUsername] = useState("");
+  const [editAccessRoleId, setEditAccessRoleId] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingAccount, setSavingAccount] = useState(false);
   const [moduleSelections, setModuleSelections] = useState<Record<
     ModuleKey,
     "default" | "allow" | "deny"
@@ -134,6 +139,41 @@ export function UsersWorkspace({
       setError(e instanceof Error ? e.message : "Could not create account.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editAccount) return;
+    setSavingAccount(true);
+    setError("");
+    setNotice("");
+    const payload: { username: string; accessRoleId?: number; password?: string } = {
+      username: editUsername,
+    };
+    if (Number(editAccessRoleId) !== editAccount.accessRoleId)
+      payload.accessRoleId = Number(editAccessRoleId);
+    if (editPassword) payload.password = editPassword;
+    try {
+      const response = await fetch(`/api/admin/users/${editAccount.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not update account."));
+      setUsers((items) => items.map((item) => (item.id === editAccount.id ? data.user : item)));
+      setEditAccount(null);
+      setEditPassword("");
+      setNotice(
+        editPassword
+          ? `Updated ${data.user.displayName}'s account and password. Share the new password securely.`
+          : `Updated ${data.user.displayName}'s account.`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update account.");
+    } finally {
+      setSavingAccount(false);
     }
   }
 
@@ -357,6 +397,17 @@ export function UsersWorkspace({
                       </td>
                       <td className="px-2 py-4">
                         <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                          <TableAction
+                            icon="edit"
+                            label={`Edit username or password for ${user.displayName}`}
+                            tone="neutral"
+                            onClick={() => {
+                              setEditAccount(user);
+                              setEditUsername(user.username);
+                              setEditAccessRoleId(String(user.accessRoleId));
+                              setEditPassword("");
+                            }}
+                          />
                           {user.isActive && user.id !== currentUserId && (
                             <TableAction
                               icon="access"
@@ -444,6 +495,8 @@ export function UsersWorkspace({
                 <span className="mb-1.5 block text-sm font-medium">Username</span>
                 <input
                   required
+                  name="username"
+                  data-preserve-case="true"
                   autoComplete="off"
                   minLength={3}
                   maxLength={80}
@@ -460,6 +513,8 @@ export function UsersWorkspace({
                 <span className="mb-1.5 block text-sm font-medium">Temporary password</span>
                 <input
                   required
+                  name="password"
+                  data-preserve-case="true"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
@@ -718,6 +773,89 @@ export function UsersWorkspace({
               </form>
             )}
           </section>
+        </div>
+      )}
+      {editAccount && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingAccount) setEditAccount(null);
+          }}
+        >
+          <form
+            onSubmit={saveAccount}
+            className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl sm:p-6"
+          >
+            <h2 className="text-xl font-semibold">Edit account</h2>
+            <p className="mt-1 text-sm text-stone-600">{editAccount.displayName}</p>
+            <label className="mt-5 block">
+              <span className="mb-1.5 block text-sm font-medium">Username</span>
+              <input
+                required
+                name="username"
+                data-preserve-case="true"
+                minLength={3}
+                maxLength={80}
+                pattern="[A-Za-z0-9._-]+"
+                value={editUsername}
+                onChange={(event) => setEditUsername(event.target.value)}
+                className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+              />
+            </label>
+            <label className="mt-4 block">
+              <span className="mb-1.5 block text-sm font-medium">Access role</span>
+              <select
+                required
+                value={editAccessRoleId}
+                onChange={(event) => setEditAccessRoleId(event.target.value)}
+                className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+              >
+                {accessRoles.map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {role.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-stone-500">
+                Changing role resets this account&apos;s individual permission overrides.
+              </span>
+            </label>
+            <label className="mt-4 block">
+              <span className="mb-1.5 block text-sm font-medium">New password</span>
+              <input
+                name="password"
+                data-preserve-case="true"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                value={editPassword}
+                onChange={(event) => setEditPassword(event.target.value)}
+                className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+              />
+              <span className="mt-1 block text-xs text-stone-500">
+                Leave blank to keep the current password. New passwords need uppercase, lowercase, a
+                number, and a special character.
+              </span>
+            </label>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingAccount}
+                onClick={() => setEditAccount(null)}
+                className="rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingAccount}
+                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {savingAccount ? "Saving..." : "Save account"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
       {confirmation.dialog}

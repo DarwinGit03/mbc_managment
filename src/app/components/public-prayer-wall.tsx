@@ -6,6 +6,7 @@ import { uppercaseText } from "@/lib/text-format";
 import type { PublicPrayerRequest } from "@/lib/server/public-site";
 
 export function PublicPrayerWall({ requests }: { requests: PublicPrayerRequest[] }) {
+  const [visibleCount, setVisibleCount] = useState(5);
   if (!requests.length) return null;
 
   return (
@@ -24,10 +25,21 @@ export function PublicPrayerWall({ requests }: { requests: PublicPrayerRequest[]
         name or remain anonymous.
       </p>
       <div className="mt-5 space-y-4">
-        {requests.map((request) => (
+        {requests.slice(0, visibleCount).map((request) => (
           <PublicPrayerCard key={request.id} request={request} />
         ))}
       </div>
+      {requests.length > 5 && (
+        <button
+          type="button"
+          className="mt-5 text-sm font-semibold text-[#27377f] hover:underline"
+          onClick={() => setVisibleCount((count) => (count >= requests.length ? 5 : count + 5))}
+        >
+          {visibleCount >= requests.length
+            ? "Show fewer"
+            : `See more (${Math.min(5, requests.length - visibleCount)} more)`}
+        </button>
+      )}
     </section>
   );
 }

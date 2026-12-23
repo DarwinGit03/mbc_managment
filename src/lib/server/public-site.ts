@@ -29,7 +29,7 @@ export async function getUpcomingPublicEvents(): Promise<PublicEvent[] | null> {
          AND status IN ('upcoming', 'ongoing')
          AND starts_at >= UTC_TIMESTAMP(3)
        ORDER BY starts_at ASC, id ASC
-       LIMIT 12`,
+       LIMIT 50`,
     );
     return rows;
   } catch {

@@ -189,6 +189,7 @@ export function InviteRegistrationsWorkspace({
   const [pendingNameUpdate, setPendingNameUpdate] = useState<PendingNameUpdate | null>(null);
   const [convertPerson, setConvertPerson] = useState<InviteRegistration | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [showAllInviteHistory, setShowAllInviteHistory] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -197,6 +198,9 @@ export function InviteRegistrationsWorkspace({
   const [savingActivity, setSavingActivity] = useState(false);
   const [gatheringReportId, setGatheringReportId] = useState("");
   const [gatheringSearch, setGatheringSearch] = useState("");
+  const [gatheringRecordFilter, setGatheringRecordFilter] = useState<"all" | "Member" | "Invite">(
+    "all",
+  );
   const [gatheringPage, setGatheringPage] = useState(1);
   const [gatheringReportSort, setGatheringReportSort] = useState<"date" | "name">("date");
   const [gatheringReportDirection, setGatheringReportDirection] = useState<"asc" | "desc">("desc");
@@ -275,24 +279,26 @@ export function InviteRegistrationsWorkspace({
     currentPage * TABLE_PAGE_SIZE,
   );
   const normalizedGatheringSearch = gatheringSearch.trim().toLocaleLowerCase();
-  const visibleGatheringInvitees = gatheringInvitees.filter((invitee) =>
-    [
-      invitee.firstName,
-      invitee.surname,
-      invitee.invitedBy,
-      invitee.contactNumber,
-      invitee.email,
-      invitee.recordType,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLocaleLowerCase()
-      .includes(normalizedGatheringSearch),
+  const visibleGatheringInvitees = gatheringInvitees.filter(
+    (invitee) =>
+      (gatheringRecordFilter === "all" || invitee.recordType === gatheringRecordFilter) &&
+      [
+        invitee.firstName,
+        invitee.surname,
+        invitee.invitedBy,
+        invitee.contactNumber,
+        invitee.email,
+        invitee.recordType,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase()
+        .includes(normalizedGatheringSearch),
   );
-  const gatheringInviteCount = gatheringInvitees.filter(
+  const gatheringInviteCount = visibleGatheringInvitees.filter(
     (invitee) => invitee.recordType === "Invite",
   ).length;
-  const gatheringMemberCount = gatheringInvitees.filter(
+  const gatheringMemberCount = visibleGatheringInvitees.filter(
     (invitee) => invitee.recordType === "Member",
   ).length;
   const gatheringCurrentPage = Math.min(
@@ -525,6 +531,7 @@ export function InviteRegistrationsWorkspace({
   async function openHistory(person: InviteRegistration) {
     setHistoryPerson(person);
     setHistory([]);
+    setShowAllInviteHistory(false);
     setActivityType("event_invitation");
     setActivityEventId("");
     setDiscipleshipActivityId("");
@@ -802,7 +809,7 @@ export function InviteRegistrationsWorkspace({
   }
 
   async function removeHistoryItem() {
-    if (!historyPerson || !deleteHistoryItem || role !== "admin") return;
+    if (!historyPerson || !deleteHistoryItem || !permissions.delete) return;
     const item = deleteHistoryItem;
     try {
       const response = await fetch(
@@ -821,6 +828,56 @@ export function InviteRegistrationsWorkspace({
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not remove this history record.",
+        kind: "error",
+      });
+    }
+  }
+
+  async function removeInvitee(entry: InviteRegistration) {
+    if (!permissions.delete) return;
+    const confirmed = await confirmation.confirm({
+      title: "Delete invitee?",
+      message: `Delete ${fullName(entry)} and all of their invite registration history?`,
+      confirmLabel: "Delete invitee",
+    });
+    if (!confirmed) return;
+    try {
+      const response = await fetch(`/api/invite-registrations/${entry.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(data, "Could not delete this invitee."));
+      await loadRegistrations();
+      setToast({ message: "Invitee and history deleted.", kind: "success" });
+    } catch (cause) {
+      setToast({
+        message: cause instanceof Error ? cause.message : "Could not delete this invitee.",
+        kind: "error",
+      });
+    }
+  }
+
+  async function removeGatheringInvitee(invitee: GatheringInvitee) {
+    if (!permissions.delete || !gatheringReportId) return;
+    const confirmed = await confirmation.confirm({
+      title: "Remove gathering registration?",
+      message: `Remove ${[invitee.firstName, invitee.surname].filter(Boolean).join(" ")} from this gathering's invitee list?`,
+      confirmLabel: "Remove registration",
+    });
+    if (!confirmed) return;
+    const [recordType, rawId] = invitee.historyId.split("-");
+    try {
+      const response = await fetch(
+        `/api/invite-registrations/gatherings/${gatheringReportId}?recordType=${recordType === "invite" ? "Invite" : "Member"}&recordId=${rawId}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(apiErrorMessage(data, "Could not remove this registration."));
+      await loadGatheringReport(gatheringReportId);
+      await loadRegistrations();
+      setToast({ message: "Gathering registration removed.", kind: "success" });
+    } catch (cause) {
+      setToast({
+        message: cause instanceof Error ? cause.message : "Could not remove this registration.",
         kind: "error",
       });
     }
@@ -1162,6 +1219,14 @@ export function InviteRegistrationsWorkspace({
                                 onClick={() => setConvertPerson(entry)}
                               />
                             ) : null}
+                            {permissions.delete && (
+                              <TableAction
+                                label="Delete invitee and history"
+                                icon="delete"
+                                tone="red"
+                                onClick={() => void removeInvitee(entry)}
+                              />
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1252,15 +1317,15 @@ export function InviteRegistrationsWorkspace({
           <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <h2 className="text-lg font-semibold">Invitees by gathering</h2>
+                <h2 className="text-lg font-semibold">Invitees by event</h2>
                 <p className="mt-1 max-w-2xl text-sm leading-6 text-stone-600">
-                  Review invite records for a gathering and sort them by event date or name. This
-                  list shows who was invited; it does not confirm attendance.
+                  Review registrations for an event and sort them by event date or name. This list
+                  shows who was invited; it does not confirm attendance.
                 </p>
               </div>
-              <div className="grid w-full gap-3 sm:max-w-2xl sm:grid-cols-[minmax(0,1fr)_150px_150px]">
+              <div className="grid w-full gap-3 sm:max-w-5xl sm:grid-cols-[minmax(0,1fr)_150px_150px_150px]">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-stone-600">Gathering</span>
+                  <span className="mb-1 block text-xs font-medium text-stone-600">Event</span>
                   <SearchableSelect
                     options={eligibleGatherings.map((gathering) => ({
                       value: String(gathering.id),
@@ -1271,9 +1336,24 @@ export function InviteRegistrationsWorkspace({
                       setGatheringPage(1);
                       void loadGatheringReport(value);
                     }}
-                    placeholder="Search gatherings..."
+                    placeholder="Search events..."
                     inputClassName={inputClass}
                   />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-stone-600">Show</span>
+                  <select
+                    className={inputClass}
+                    value={gatheringRecordFilter}
+                    onChange={(event) => {
+                      setGatheringRecordFilter(event.target.value as "all" | "Member" | "Invite");
+                      setGatheringPage(1);
+                    }}
+                  >
+                    <option value="all">Members and invites</option>
+                    <option value="Member">Members</option>
+                    <option value="Invite">Invites</option>
+                  </select>
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-stone-600">Sort by</span>
@@ -1287,7 +1367,7 @@ export function InviteRegistrationsWorkspace({
                       if (gatheringReportId) void loadGatheringReport(gatheringReportId, sort);
                     }}
                   >
-                    <option value="date">Gathering date</option>
+                    <option value="date">Event date</option>
                     <option value="name">Invitee name</option>
                   </select>
                 </label>
@@ -1316,9 +1396,9 @@ export function InviteRegistrationsWorkspace({
             {gatheringReportId &&
               (loadingGatheringReport ? (
                 <p className="py-8 text-center text-sm text-stone-500">Loading invitees…</p>
-              ) : gatheringInvitees.length === 0 ? (
+              ) : visibleGatheringInvitees.length === 0 ? (
                 <p className="py-8 text-center text-sm text-stone-500">
-                  No invite records for this gathering yet.
+                  No registrations match this event and filter.
                 </p>
               ) : (
                 <>
@@ -1333,7 +1413,7 @@ export function InviteRegistrationsWorkspace({
                       {gatheringMemberCount} members
                     </span>
                     <span className="rounded-full bg-stone-100 px-3 py-1.5 text-sm font-medium text-stone-700">
-                      {gatheringInvitees.length} total registrations
+                      {visibleGatheringInvitees.length} shown registrations
                     </span>
                   </div>
                   <label className="mt-4 block max-w-md">
@@ -1358,7 +1438,10 @@ export function InviteRegistrationsWorkspace({
                           <th className="px-4 py-3 font-semibold">Record type</th>
                           <th className="px-4 py-3 font-semibold">Invited by</th>
                           <th className="px-4 py-3 font-semibold">Contact</th>
-                          <th className="px-4 py-3 font-semibold">Gathering date</th>
+                          <th className="px-4 py-3 font-semibold">Event date</th>
+                          {permissions.delete && (
+                            <th className="px-4 py-3 text-right font-semibold">Action</th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
@@ -1375,6 +1458,16 @@ export function InviteRegistrationsWorkspace({
                             <td className="px-4 py-3">
                               {invitee.gatheringDate || "Date not recorded"}
                             </td>
+                            {permissions.delete && (
+                              <td className="px-4 py-3 text-right">
+                                <TableAction
+                                  label="Remove from event"
+                                  icon="delete"
+                                  tone="red"
+                                  onClick={() => void removeGatheringInvitee(invitee)}
+                                />
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -1384,7 +1477,7 @@ export function InviteRegistrationsWorkspace({
                     currentPage={gatheringCurrentPage}
                     totalItems={visibleGatheringInvitees.length}
                     onPageChange={setGatheringPage}
-                    itemLabel="gathering invitees"
+                    itemLabel="event invitees"
                   />
                 </>
               ))}
@@ -1859,44 +1952,55 @@ export function InviteRegistrationsWorkspace({
               ) : history.length === 0 ? (
                 <p className="py-6 text-sm text-stone-500">No history has been recorded.</p>
               ) : (
-                <ol className="mt-3 space-y-3">
-                  {history.map((item) => (
-                    <li key={item.id} className="rounded-xl border border-stone-200 p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <p className="font-semibold">{item.activityName}</p>
-                          <p className="mt-1 text-xs text-stone-500">
-                            {item.activityType === "event_invitation"
-                              ? "Upcoming event"
-                              : item.activityType === "personal_follow_up"
-                                ? "Personal follow-up"
-                                : "Discipleship"}
-                            {item.activityDate ? ` · ${item.activityDate}` : ""}
+                <>
+                  <ol className="mt-3 space-y-3">
+                    {history.slice(0, showAllInviteHistory ? undefined : 5).map((item) => (
+                      <li key={item.id} className="rounded-xl border border-stone-200 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">{item.activityName}</p>
+                            <p className="mt-1 text-xs text-stone-500">
+                              {item.activityType === "event_invitation"
+                                ? "Upcoming event"
+                                : item.activityType === "personal_follow_up"
+                                  ? "Personal follow-up"
+                                  : "Discipleship"}
+                              {item.activityDate ? ` · ${item.activityDate}` : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <span className="text-xs text-stone-500">
+                              {item.createdAt} · {item.createdByName}
+                            </span>
+                            {role === "admin" && permissions.delete && (
+                              <button
+                                type="button"
+                                className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
+                                onClick={() => setDeleteHistoryItem(item)}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {item.notes && (
+                          <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
+                            {item.notes}
                           </p>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <span className="text-xs text-stone-500">
-                            {item.createdAt} · {item.createdByName}
-                          </span>
-                          {role === "admin" && permissions.delete && (
-                            <button
-                              type="button"
-                              className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
-                              onClick={() => setDeleteHistoryItem(item)}
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {item.notes && (
-                        <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
-                          {item.notes}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                  {history.length > 5 && (
+                    <button
+                      type="button"
+                      className="mt-4 text-sm font-medium text-emerald-800 hover:underline"
+                      onClick={() => setShowAllInviteHistory((shown) => !shown)}
+                    >
+                      {showAllInviteHistory ? "Show fewer" : `See more (${history.length - 5})`}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </section>
@@ -1998,7 +2102,7 @@ export function InviteRegistrationsWorkspace({
         </div>
       )}
 
-      {deleteHistoryItem && role === "admin" && permissions.delete && (
+      {deleteHistoryItem && permissions.delete && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/50 p-4"
           onMouseDown={(event) => {

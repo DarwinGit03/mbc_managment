@@ -1,9 +1,27 @@
-import type { RowDataPacket } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { db } from "@/lib/db";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
 import { z } from "zod";
 import { inviteRegistrationSchema } from "@/lib/validation/invite-registration";
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "delete");
+  if ("response" in auth) return auth.response;
+  const { id: rawId } = await params;
+  const id = Number(rawId);
+  if (!Number.isSafeInteger(id) || id < 1) return jsonError("invite_registration_not_found", 404);
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      "DELETE FROM invite_registrations WHERE id = ?",
+      [id],
+    );
+    if (!result.affectedRows) return jsonError("invite_registration_not_found", 404);
+    return jsonOk({ deleted: true });
+  } catch {
+    return jsonError("internal_error", 500);
+  }
+}
 
 const updateInviteSchema = inviteRegistrationSchema.extend({
   mergeIntoId: z.number().int().positive().nullable().optional(),

@@ -101,6 +101,8 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
   const [inviteHistory, setInviteHistory] = useState<InviteHistoryItem[]>([]);
   const [memberHistory, setMemberHistory] = useState<MemberHistoryItem[]>([]);
   const [activeHistoryTab, setActiveHistoryTab] = useState<"member" | "invite">("member");
+  const [showAllMemberHistory, setShowAllMemberHistory] = useState(false);
+  const [showAllInviteHistory, setShowAllInviteHistory] = useState(false);
   const [people, setPeople] = useState<Pick<Person, "id" | "firstName" | "lastName">[]>([]);
   const [positionOptions, setPositionOptions] = useState<
     { id: number; name: string; isActive: boolean }[]
@@ -151,6 +153,8 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
         setPositionOptions(ministriesData?.positions ?? []);
         if (profileData) {
           const loaded: Person = profileData.member;
+          setShowAllMemberHistory(false);
+          setShowAllInviteHistory(false);
           setPerson(loaded);
           setInviteHistory(profileData.inviteHistory ?? []);
           setMemberHistory(profileData.memberHistory ?? []);
@@ -783,73 +787,106 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                       No member follow-ups or gathering registrations have been recorded.
                     </p>
                   ) : activeHistoryTab === "member" ? (
-                    <ol className="mt-5 space-y-3" role="tabpanel">
-                      {memberHistory.map((item) => (
-                        <li
-                          key={`${item.activityType}-${item.id}`}
-                          className="rounded-xl border border-stone-200 px-4 py-3"
+                    <>
+                      <ol className="mt-5 space-y-3" role="tabpanel">
+                        {memberHistory
+                          .slice(0, showAllMemberHistory ? undefined : 5)
+                          .map((item) => (
+                            <li
+                              key={`${item.activityType}-${item.id}`}
+                              className="rounded-xl border border-stone-200 px-4 py-3"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-medium">{item.activityName}</p>
+                                  <p className="mt-1 text-xs text-stone-500">
+                                    {item.activityType === "gathering_registration"
+                                      ? "Gathering registration"
+                                      : "Member follow-up"}
+                                    {item.activityDate
+                                      ? ` · ${new Date(`${item.activityDate}T00:00:00`).toLocaleDateString()}`
+                                      : ""}
+                                  </p>
+                                </div>
+                                <p className="text-xs text-stone-500">
+                                  Recorded by {item.recordedBy} · {item.recordedAt}
+                                </p>
+                              </div>
+                              {item.notes && (
+                                <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
+                                  {item.notes}
+                                </p>
+                              )}
+                              {item.nextFollowUpDate && (
+                                <p className="mt-2 text-xs text-amber-800">
+                                  Next follow-up: {item.nextFollowUpDate}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                      </ol>
+                      {memberHistory.length > 5 && (
+                        <button
+                          type="button"
+                          className="mt-4 text-sm font-medium text-emerald-800 hover:underline"
+                          onClick={() => setShowAllMemberHistory((shown) => !shown)}
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <p className="font-medium">{item.activityName}</p>
-                              <p className="mt-1 text-xs text-stone-500">
-                                {item.activityType === "gathering_registration"
-                                  ? "Gathering registration"
-                                  : "Member follow-up"}
-                                {item.activityDate
-                                  ? ` · ${new Date(`${item.activityDate}T00:00:00`).toLocaleDateString()}`
-                                  : ""}
-                              </p>
-                            </div>
-                            <p className="text-xs text-stone-500">
-                              Recorded by {item.recordedBy} · {item.recordedAt}
-                            </p>
-                          </div>
-                          {item.notes && (
-                            <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
-                              {item.notes}
-                            </p>
-                          )}
-                          {item.nextFollowUpDate && (
-                            <p className="mt-2 text-xs text-amber-800">
-                              Next follow-up: {item.nextFollowUpDate}
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
+                          {showAllMemberHistory
+                            ? "Show fewer"
+                            : `See more (${memberHistory.length - 5})`}
+                        </button>
+                      )}
+                    </>
                   ) : inviteHistory.length === 0 ? (
                     <p className="mt-5 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">
                       No invite history is linked to this member yet.
                     </p>
                   ) : (
-                    <ol className="mt-5 space-y-3" role="tabpanel">
-                      {inviteHistory.map((item) => (
-                        <li key={item.id} className="rounded-xl border border-stone-200 px-4 py-3">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <p className="font-medium">{item.activityName}</p>
-                              <p className="mt-1 text-xs text-stone-500">
-                                {item.activityType === "event_invitation"
-                                  ? "Gathering invitation"
-                                  : "Personal follow-up"}
-                                {item.activityDate
-                                  ? ` · ${new Date(`${item.activityDate}T00:00:00`).toLocaleDateString()}`
-                                  : ""}
-                              </p>
-                            </div>
-                            <p className="text-xs text-stone-500">
-                              Recorded by {item.recordedBy} · {item.recordedAt}
-                            </p>
-                          </div>
-                          {item.notes && (
-                            <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
-                              {item.notes}
-                            </p>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
+                    <>
+                      <ol className="mt-5 space-y-3" role="tabpanel">
+                        {inviteHistory
+                          .slice(0, showAllInviteHistory ? undefined : 5)
+                          .map((item) => (
+                            <li
+                              key={item.id}
+                              className="rounded-xl border border-stone-200 px-4 py-3"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-medium">{item.activityName}</p>
+                                  <p className="mt-1 text-xs text-stone-500">
+                                    {item.activityType === "event_invitation"
+                                      ? "Gathering invitation"
+                                      : "Personal follow-up"}
+                                    {item.activityDate
+                                      ? ` · ${new Date(`${item.activityDate}T00:00:00`).toLocaleDateString()}`
+                                      : ""}
+                                  </p>
+                                </div>
+                                <p className="text-xs text-stone-500">
+                                  Recorded by {item.recordedBy} · {item.recordedAt}
+                                </p>
+                              </div>
+                              {item.notes && (
+                                <p className="mt-3 whitespace-pre-wrap text-sm text-stone-700">
+                                  {item.notes}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                      </ol>
+                      {inviteHistory.length > 5 && (
+                        <button
+                          type="button"
+                          className="mt-4 text-sm font-medium text-emerald-800 hover:underline"
+                          onClick={() => setShowAllInviteHistory((shown) => !shown)}
+                        >
+                          {showAllInviteHistory
+                            ? "Show fewer"
+                            : `See more (${inviteHistory.length - 5})`}
+                        </button>
+                      )}
+                    </>
                   )}
                 </section>
               )}

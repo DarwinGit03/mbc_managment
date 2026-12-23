@@ -1,4 +1,4 @@
-import type { RowDataPacket } from "mysql2";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { db } from "@/lib/db";
 import { jsonError, jsonOk } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
@@ -100,6 +100,46 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
     return jsonOk({
       invitees,
     });
+  } catch {
+    return jsonError("internal_error", 500);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ eventId: string }> },
+) {
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "delete");
+  if ("response" in auth) return auth.response;
+  const { eventId: rawEventId } = await params;
+  const eventId = Number(rawEventId);
+  const url = new URL(request.url);
+  const recordId = Number(url.searchParams.get("recordId"));
+  const recordType = url.searchParams.get("recordType");
+  if (
+    !Number.isSafeInteger(eventId) ||
+    eventId < 1 ||
+    !Number.isSafeInteger(recordId) ||
+    recordId < 1
+  )
+    return jsonError("invite_gathering_not_found", 404);
+  try {
+    let result: ResultSetHeader;
+    if (recordType === "Invite") {
+      [result] = await db.execute<ResultSetHeader>(
+        "DELETE FROM invite_registration_history WHERE id = ? AND event_id = ? AND activity_type = 'event_invitation'",
+        [recordId, eventId],
+      );
+    } else if (recordType === "Member") {
+      [result] = await db.execute<ResultSetHeader>(
+        "DELETE FROM member_event_registrations WHERE id = ? AND event_id = ?",
+        [recordId, eventId],
+      );
+    } else {
+      return jsonError("invite_gathering_not_found", 404);
+    }
+    if (!result.affectedRows) return jsonError("invite_gathering_not_found", 404);
+    return jsonOk({ deleted: true });
   } catch {
     return jsonError("internal_error", 500);
   }

@@ -7,7 +7,7 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string; historyId: string }> },
 ) {
-  const auth = await requireSession(["admin"], "invite_registrations", "delete");
+  const auth = await requireSession(["admin", "leader"], "invite_registrations", "delete");
   if ("response" in auth) return auth.response;
 
   const { id, historyId } = await params;
