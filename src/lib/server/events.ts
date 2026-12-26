@@ -44,7 +44,7 @@ export function toEvent(row: EventRow): ChurchEvent {
 
 export async function findEvent(id: number): Promise<ChurchEvent | null> {
   const [rows] = await db.execute<EventRow[]>(
-    `SELECT ${eventColumns} FROM events WHERE id = ? LIMIT 1`,
+    `SELECT ${eventColumns} FROM events WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
     [id],
   );
   return rows[0] ? toEvent(rows[0]) : null;
@@ -56,6 +56,7 @@ export async function synchronizeEventStatuses(): Promise<void> {
     `UPDATE events
      SET status = 'completed'
      WHERE status IN ('upcoming', 'ongoing')
+       AND deleted_at IS NULL
        AND (
          (ends_at IS NOT NULL AND ends_at <= UTC_TIMESTAMP(3))
          OR (
@@ -69,6 +70,7 @@ export async function synchronizeEventStatuses(): Promise<void> {
     `UPDATE events
      SET status = 'ongoing'
      WHERE status = 'upcoming'
+       AND deleted_at IS NULL
        AND DATE(DATE_ADD(starts_at, INTERVAL 8 HOUR))
          <= DATE(DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 8 HOUR))
        AND (ends_at IS NULL OR ends_at > UTC_TIMESTAMP(3))`,

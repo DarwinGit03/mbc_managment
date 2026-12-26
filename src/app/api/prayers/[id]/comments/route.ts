@@ -37,7 +37,7 @@ export async function POST(request: Request, context: RouteContext) {
     const [prayers] = await db.execute<PrayerExistsRow[]>(
       `SELECT id
        FROM prayer_requests
-       WHERE id = ? AND visibility = 'public' AND status <> 'answered'
+       WHERE id = ? AND deleted_at IS NULL AND visibility = 'public' AND status <> 'answered'
        LIMIT 1`,
       [Number(rawId)],
     );

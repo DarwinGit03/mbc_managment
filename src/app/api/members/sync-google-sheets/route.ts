@@ -274,7 +274,7 @@ export async function POST() {
                 DATE_FORMAT(saved_date, '%Y-%m-%d') AS saved_date,
                 DATE_FORMAT(baptism_date, '%Y-%m-%d') AS baptism_date,
                 invited_by_member_id, status
-         FROM members`,
+         FROM members WHERE deleted_at IS NULL`,
       );
       const byEmail = new Map<string, ExistingMemberRow>();
       const byBirthday = new Map<string, ExistingMemberRow[]>();

@@ -31,19 +31,20 @@ export async function GET() {
         })[]
       >(`SELECT ministry.id, ministry.name, ministry.description, ministry.leader_member_id, ministry.is_active,
         CONCAT(leader.first_name, ' ', leader.last_name) AS leader_name, COUNT(roster_member.id) AS member_count
-        FROM ministries ministry LEFT JOIN members leader ON leader.id = ministry.leader_member_id
+        FROM ministries ministry LEFT JOIN members leader ON leader.id = ministry.leader_member_id AND leader.deleted_at IS NULL
         LEFT JOIN ministry_members mm ON mm.ministry_id = ministry.id
-        LEFT JOIN members roster_member ON roster_member.id = mm.member_id AND roster_member.status = 'active'
+        LEFT JOIN members roster_member ON roster_member.id = mm.member_id AND roster_member.deleted_at IS NULL AND roster_member.status = 'active'
+        WHERE ministry.deleted_at IS NULL
         GROUP BY ministry.id, ministry.name, ministry.description, ministry.leader_member_id, ministry.is_active, leader.first_name, leader.last_name
         ORDER BY ministry.updated_at DESC, ministry.created_at DESC, ministry.id DESC`),
       db.execute<(RowDataPacket & { id: number; name: string; is_active: number })[]>(
         "SELECT id, name, is_active FROM church_positions ORDER BY name",
       ),
       db.execute<(RowDataPacket & { id: number; first_name: string; last_name: string })[]>(
-        "SELECT id, first_name, last_name FROM members WHERE status = 'active' ORDER BY first_name, last_name, id",
+        "SELECT id, first_name, last_name FROM members WHERE deleted_at IS NULL AND status = 'active' ORDER BY first_name, last_name, id",
       ),
       db.execute<(RowDataPacket & { ministry_id: number; member_id: number })[]>(
-        `SELECT mm.ministry_id, mm.member_id FROM ministry_members mm INNER JOIN members m ON m.id = mm.member_id WHERE m.status = 'active' ORDER BY mm.ministry_id, mm.member_id`,
+        `SELECT mm.ministry_id, mm.member_id FROM ministry_members mm INNER JOIN members m ON m.id = mm.member_id WHERE m.deleted_at IS NULL AND m.status = 'active' ORDER BY mm.ministry_id, mm.member_id`,
       ),
     ]);
     const memberIdsByMinistry = new Map<number, number[]>();
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
   try {
     if (parsed.data.leaderMemberId) {
       const [leader] = await db.execute<(RowDataPacket & { id: number })[]>(
-        "SELECT id FROM members WHERE id = ? AND status = 'active' LIMIT 1",
+        "SELECT id FROM members WHERE id = ? AND deleted_at IS NULL AND status = 'active' LIMIT 1",
         [parsed.data.leaderMemberId],
       );
       if (!leader[0]) return jsonError("active_members_only", 400);
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     const memberIds = parsed.data.memberIds ?? [];
     if (memberIds.length) {
       const [existing] = await db.execute<(RowDataPacket & { id: number })[]>(
-        `SELECT id FROM members WHERE status = 'active' AND id IN (${memberIds.map(() => "?").join(",")})`,
+        `SELECT id FROM members WHERE deleted_at IS NULL AND status = 'active' AND id IN (${memberIds.map(() => "?").join(",")})`,
         memberIds,
       );
       if (existing.length !== memberIds.length) return jsonError("active_members_only", 400);

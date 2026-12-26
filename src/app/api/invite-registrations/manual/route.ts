@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (record.activityType === "event_invitation" && record.eventId) {
       const [events] = await connection.execute<ActivityRow[]>(
         `SELECT id, title, DATE(starts_at) AS starts_at, status FROM events
-        WHERE id = ? AND status IN ('upcoming', 'ongoing', 'completed') LIMIT 1`,
+        WHERE id = ? AND deleted_at IS NULL AND status IN ('upcoming', 'ongoing', 'completed') LIMIT 1`,
         [record.eventId],
       );
       const event = events[0];
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     let inviteeId: number | undefined;
     if (record.email) {
       const [matches] = await connection.execute<(RowDataPacket & { id: number })[]>(
-        "SELECT id FROM invite_registrations WHERE LOWER(email) = LOWER(?) ORDER BY id LIMIT 1",
+        "SELECT id FROM invite_registrations WHERE deleted_at IS NULL AND LOWER(email) = LOWER(?) ORDER BY id LIMIT 1",
         [record.email],
       );
       inviteeId = matches[0]?.id;
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     if (!inviteeId) {
       const [matches] = await connection.execute<(RowDataPacket & { id: number })[]>(
         `SELECT id FROM invite_registrations
-         WHERE LOWER(TRIM(first_name)) = LOWER(TRIM(?))
+         WHERE deleted_at IS NULL AND LOWER(TRIM(first_name)) = LOWER(TRIM(?))
            AND LOWER(TRIM(COALESCE(surname, ''))) = LOWER(TRIM(COALESCE(?, '')))
          ORDER BY id LIMIT 1`,
         [record.firstName, record.surname],

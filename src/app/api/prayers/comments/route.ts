@@ -15,7 +15,7 @@ export async function PATCH(request: Request) {
     const [result] = await db.execute<ResultSetHeader>(
       `DELETE c
        FROM prayer_request_comments c
-       INNER JOIN prayer_requests p ON p.id = c.prayer_request_id
+       INNER JOIN prayer_requests p ON p.id = c.prayer_request_id AND p.deleted_at IS NULL
        WHERE c.id = ? AND p.visibility = 'public'`,
       [parsed.data.id],
     );

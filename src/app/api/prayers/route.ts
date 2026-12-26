@@ -44,6 +44,7 @@ export async function GET(request: Request) {
   try {
     const staff = auth.user.role === "admin" || auth.user.role === "leader";
     const filters = [staff ? "1 = 1" : "p.user_id = ? AND p.visibility = 'public'"];
+    filters.push("p.deleted_at IS NULL");
     const values: (number | string)[] = staff ? [] : [auth.user.id];
     filters.push(
       parsedQuery.data.bucket === "answered"

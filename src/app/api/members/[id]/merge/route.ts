@@ -2,7 +2,6 @@ import type { RowDataPacket } from "mysql2";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
-import { removeProfileImage } from "@/lib/server/profile-images";
 import { requireSession } from "@/lib/server/session";
 
 const mergeSchema = z.object({ mergeIntoId: z.number().int().positive() });
@@ -27,13 +26,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (sourceId === targetId) return jsonError("member_merge_target_invalid", 400);
 
   const connection = await db.getConnection();
-  let sourceImageKey: string | null = null;
-  let transferredProfileImage = false;
   try {
     await connection.beginTransaction();
     const [members] = await connection.execute<MemberMergeRow[]>(
       `SELECT id, profile_image_key FROM members
-       WHERE id IN (?, ?) ORDER BY id FOR UPDATE`,
+       WHERE id IN (?, ?) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
       [sourceId, targetId],
     );
     const source = members.find((member) => member.id === sourceId);
@@ -42,7 +39,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await connection.rollback();
       return jsonError("not_found", 404);
     }
-    sourceImageKey = source.profile_image_key;
 
     const [linkedAccounts] = await connection.execute<
       (RowDataPacket & { id: number; member_id: number })[]
@@ -83,8 +79,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
        WHERE retained.id = ?`,
       [sourceId, targetId],
     );
-    transferredProfileImage = !target.profile_image_key && Boolean(source.profile_image_key);
-
     await connection.execute(
       `INSERT IGNORE INTO member_event_registrations
         (member_id, event_id, created_by_user_id, created_by_name, created_at)
@@ -139,12 +133,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ]);
     }
 
-    await connection.execute("DELETE FROM members WHERE id = ?", [sourceId]);
+    await connection.execute(
+      "UPDATE members SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, sourceId],
+    );
     await connection.commit();
-
-    if (sourceImageKey && !transferredProfileImage) {
-      await removeProfileImage(sourceImageKey).catch(() => undefined);
-    }
     return jsonOk({ merged: true, mergedIntoId: targetId });
   } catch {
     await connection.rollback().catch(() => undefined);

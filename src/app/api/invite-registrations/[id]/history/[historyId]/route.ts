@@ -17,8 +17,10 @@ export async function DELETE(
 
   try {
     const [result] = await db.execute<ResultSetHeader>(
-      "DELETE FROM invite_registration_history WHERE id = ? AND invite_registration_id = ?",
-      [Number(historyId), Number(id)],
+      `UPDATE invite_registration_history
+       SET deleted_at = NOW(3), deleted_by_user_id = ?
+       WHERE id = ? AND invite_registration_id = ? AND deleted_at IS NULL`,
+      [auth.user.id, Number(historyId), Number(id)],
     );
     if (!result.affectedRows) return jsonError("invite_registration_not_found", 404);
     return jsonOk({ deleted: true });

@@ -70,6 +70,7 @@ export async function GET() {
         MemberOption[]
       >(`SELECT m.id, m.first_name, m.last_name, m.email, u.id AS linked_user_id
         FROM members m LEFT JOIN users u ON u.member_id = m.id
+        WHERE m.deleted_at IS NULL
         ORDER BY m.first_name, m.last_name, m.id LIMIT 1000`),
       db.execute<AccessRoleRow[]>(
         "SELECT id, name, base_role, is_active FROM access_roles ORDER BY is_system DESC, name",
@@ -175,7 +176,7 @@ export async function POST(request: Request) {
     const [members] = await db.execute<
       (RowDataPacket & { id: number; email: string | null; display_name: string })[]
     >(
-      "SELECT id, email, CONCAT(first_name, ' ', last_name) AS display_name FROM members WHERE id = ? LIMIT 1",
+      "SELECT id, email, CONCAT(first_name, ' ', last_name) AS display_name FROM members WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [parsed.data.memberId],
     );
     const member = members[0];

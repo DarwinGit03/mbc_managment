@@ -344,16 +344,45 @@ export function UsersWorkspace({
             Access control
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">Accounts & roles</h1>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-stone-500">
               Create accounts and manage their assigned access role.
             </p>
-            <Link
-              href="/admin/roles"
-              className="rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium text-emerald-900 hover:bg-stone-50"
-            >
-              Manage roles and permissions
-            </Link>
+            <nav aria-label="Account administration tools" className="flex flex-wrap gap-2">
+              <Link
+                href="/admin/roles"
+                className="inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-medium text-emerald-900 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50"
+              >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M12 3 19 6v5c0 4.5-3 7.6-7 10-4-2.4-7-5.5-7-10V6l7-3Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+                <span>Manage roles</span>
+              </Link>
+              <Link
+                href="/admin/recycle-bin"
+                className="inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-medium text-emerald-900 shadow-sm transition hover:border-amber-200 hover:bg-amber-50"
+              >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" />
+                </svg>
+                <span>Recycle bin</span>
+              </Link>
+            </nav>
           </div>
         </div>
         <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

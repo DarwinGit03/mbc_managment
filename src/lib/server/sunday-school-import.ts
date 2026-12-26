@@ -209,7 +209,7 @@ export async function importSundaySchoolSpreadsheet(
   try {
     const [existing] = await connection.execute<ExistingStudentRow[]>(
       `SELECT id, first_name, last_name, center_id, birthday, contact_person, contact_number
-       FROM sunday_school_students`,
+       FROM sunday_school_students WHERE deleted_at IS NULL`,
     );
     const existingIdentities = new Map(
       existing.map((student) => [

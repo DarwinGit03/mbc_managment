@@ -43,14 +43,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           notes, created_by_name,
           DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
         FROM invite_registration_history
-        WHERE invite_registration_id = ?
+        WHERE invite_registration_id = ? AND deleted_at IS NULL
         ORDER BY created_at DESC, id DESC`,
         [Number(id)],
       ),
       db.execute<EventRow[]>(
         `SELECT id, title, DATE_FORMAT(starts_at, '%Y-%m-%d %H:%i:%s') AS starts_at, status
         FROM events
-        WHERE status IN ('upcoming', 'ongoing', 'completed')
+        WHERE deleted_at IS NULL AND status IN ('upcoming', 'ongoing', 'completed')
         ORDER BY starts_at, id
         LIMIT 200`,
       ),
@@ -96,7 +96,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     await synchronizeEventStatuses();
     const [people] = await db.execute<RowDataPacket[]>(
-      "SELECT id FROM invite_registrations WHERE id = ? LIMIT 1",
+      "SELECT id FROM invite_registrations WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [Number(id)],
     );
     if (!people[0]) return jsonError("invite_registration_not_found", 404);
@@ -109,7 +109,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (activity.activityType === "event_invitation" && activity.eventId) {
       const [events] = await db.execute<EventRow[]>(
         `SELECT id, title, DATE(starts_at) AS starts_at, status FROM events
-        WHERE id = ? AND status IN ('upcoming', 'ongoing', 'completed') LIMIT 1`,
+        WHERE id = ? AND deleted_at IS NULL AND status IN ('upcoming', 'ongoing', 'completed') LIMIT 1`,
         [activity.eventId],
       );
       const event = events[0];

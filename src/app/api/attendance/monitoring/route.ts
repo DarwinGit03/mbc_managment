@@ -41,7 +41,7 @@ export async function GET(request: Request) {
            WHERE f.member_id = m.id ORDER BY f.created_at DESC, f.id DESC LIMIT 1) AS next_follow_up_date,
           (SELECT DATE_FORMAT(f.created_at, '%Y-%m-%d') FROM member_followups f
            WHERE f.member_id = m.id ORDER BY f.created_at DESC, f.id DESC LIMIT 1) AS last_follow_up_date
-       FROM members m ${statusFilter === "all" ? "" : "WHERE m.status = ?"} ORDER BY m.first_name, m.last_name, m.id`,
+       FROM members m WHERE m.deleted_at IS NULL${statusFilter === "all" ? "" : " AND m.status = ?"} ORDER BY m.first_name, m.last_name, m.id`,
         statusFilter === "all" ? [] : [statusFilter],
       ),
       db.execute<SessionRow[]>(

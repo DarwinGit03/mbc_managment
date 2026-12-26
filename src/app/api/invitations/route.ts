@@ -16,7 +16,7 @@ interface InviteRow extends RowDataPacket {
   created_at: Date;
 }
 const selectInvite = `SELECT i.id, i.event_id, e.title AS event_title, i.guest_name, i.guest_email, i.status, i.created_at
-  FROM event_invites i INNER JOIN events e ON e.id = i.event_id`;
+  FROM event_invites i INNER JOIN events e ON e.id = i.event_id AND e.deleted_at IS NULL`;
 
 export async function GET(request: Request) {
   const auth = await requireSession(undefined, "invitations");
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
   try {
     await synchronizeEventStatuses();
     const [events] = await db.execute<(RowDataPacket & { status: string })[]>(
-      "SELECT status FROM events WHERE id = ? LIMIT 1",
+      "SELECT status FROM events WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [parsed.data.eventId],
     );
     if (!events[0]) return jsonError("event_not_found", 404);

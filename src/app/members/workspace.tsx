@@ -94,9 +94,9 @@ export function MemberWorkspace({
   async function deleteMember(member: MemberItem) {
     if (
       !(await confirmation.confirm({
-        title: "Delete this member?",
-        message: `Delete ${member.firstName} ${member.lastName}? This permanently removes their member record.`,
-        confirmLabel: "Delete member",
+        title: "Move member to the recycle bin?",
+        message: `Move ${member.firstName} ${member.lastName} to the recycle bin? An admin can restore this record for 30 days.`,
+        confirmLabel: "Move to recycle bin",
         danger: true,
       }))
     )
@@ -109,7 +109,7 @@ export function MemberWorkspace({
         throw new Error(apiErrorMessage(data, "Could not delete member."));
       }
       await loadMembers();
-      setNotice(`${member.firstName} ${member.lastName} was deleted.`);
+      setNotice(`${member.firstName} ${member.lastName} moved to the recycle bin.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete person.");
     }
@@ -148,7 +148,7 @@ export function MemberWorkspace({
       setMergeSearch("");
       setPage(1);
       setNotice(
-        `${mergeSource.firstName} ${mergeSource.lastName} was merged into ${target.firstName} ${target.lastName}.`,
+        `${mergeSource.firstName} ${mergeSource.lastName} was merged into ${target.firstName} ${target.lastName}; the duplicate record is in the recycle bin.`,
       );
       await loadMembers();
     } catch (cause) {
@@ -271,15 +271,36 @@ export function MemberWorkspace({
               <button
                 type="button"
                 onClick={() => setShowImport(true)}
-                className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M12 16V4m-4 4 4-4 4 4M4 14v5h16v-5" />
+                </svg>
                 Upload member list
               </button>
               <Link
                 href="/members/new"
-                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
               >
-                + Add member
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M12 5v14m-7-7h14" />
+                  <circle cx="12" cy="12" r="9" />
+                </svg>
+                Add member
               </Link>
             </div>
           )}

@@ -13,8 +13,8 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   if (!Number.isSafeInteger(id) || id < 1) return jsonError("invite_registration_not_found", 404);
   try {
     const [result] = await db.execute<ResultSetHeader>(
-      "DELETE FROM invite_registrations WHERE id = ?",
-      [id],
+      "UPDATE invite_registrations SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, id],
     );
     if (!result.affectedRows) return jsonError("invite_registration_not_found", 404);
     return jsonOk({ deleted: true });
@@ -46,7 +46,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     await connection.beginTransaction();
     const [sourceRows] = await connection.execute<
       (RowDataPacket & { id: number; member_id: number | null })[]
-    >("SELECT id, member_id FROM invite_registrations WHERE id = ? FOR UPDATE", [id]);
+    >(
+      "SELECT id, member_id FROM invite_registrations WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
+      [id],
+    );
     const source = sourceRows[0];
     if (!source) {
       await connection.rollback();
@@ -57,7 +60,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (!mergeIntoId) {
       const [matches] = await connection.execute<(RowDataPacket & { id: number })[]>(
         `SELECT id FROM invite_registrations
-         WHERE id <> ? AND LOWER(TRIM(first_name)) = LOWER(TRIM(?))
+         WHERE id <> ? AND deleted_at IS NULL AND LOWER(TRIM(first_name)) = LOWER(TRIM(?))
            AND LOWER(TRIM(COALESCE(surname, ''))) = LOWER(TRIM(COALESCE(?, '')))
          ORDER BY id LIMIT 1`,
         [id, parsed.data.firstName, parsed.data.surname],
@@ -95,7 +98,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     const [targetRows] = await connection.execute<
       (RowDataPacket & { id: number; member_id: number | null })[]
-    >("SELECT id, member_id FROM invite_registrations WHERE id = ? FOR UPDATE", [mergeIntoId]);
+    >(
+      "SELECT id, member_id FROM invite_registrations WHERE id = ? AND deleted_at IS NULL FOR UPDATE",
+      [mergeIntoId],
+    );
     const target = targetRows[0];
     if (!target) {
       await connection.rollback();
@@ -137,10 +143,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       ]);
     }
     await connection.execute(
-      "UPDATE invite_registrations SET first_name = ?, surname = ? WHERE id = ?",
+      "UPDATE invite_registrations SET first_name = ?, surname = ? WHERE id = ? AND deleted_at IS NULL",
       [parsed.data.firstName, parsed.data.surname, mergeIntoId],
     );
-    await connection.execute("DELETE FROM invite_registrations WHERE id = ?", [id]);
+    await connection.execute(
+      "UPDATE invite_registrations SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, id],
+    );
     await connection.commit();
     return jsonOk({ updated: true, merged: true, mergedIntoId: mergeIntoId });
   } catch {

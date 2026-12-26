@@ -199,9 +199,9 @@ export function EventsWorkspace({
   async function remove(event: EventItem) {
     if (
       !(await confirmation.confirm({
-        title: "Delete this event?",
-        message: `Delete “${event.title}”? This permanently removes the event and its invitation records.`,
-        confirmLabel: "Delete event",
+        title: "Move event to the recycle bin?",
+        message: `Move “${event.title}” to the recycle bin? An admin can restore it for 30 days.`,
+        confirmLabel: "Move to recycle bin",
         danger: true,
       }))
     )
@@ -210,7 +210,7 @@ export function EventsWorkspace({
       const response = await fetch(`/api/events/${event.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete event.");
       await loadEvents();
-      setNotice("Event deleted successfully.");
+      setNotice("Event moved to the recycle bin.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete event.");
     }
@@ -260,9 +260,19 @@ export function EventsWorkspace({
           {!readOnly && permissions.create && (
             <button
               onClick={() => openForm()}
-              className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800"
             >
-              + Create event
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M12 5v14m-7-7h14" />
+              </svg>
+              Create event
             </button>
           )}
         </div>

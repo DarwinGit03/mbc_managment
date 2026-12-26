@@ -5,7 +5,6 @@ import { findEvent, synchronizeEventStatuses, toSqlDateTime } from "@/lib/server
 import { requireSession } from "@/lib/server/session";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { eventUpdateSchema } from "@/lib/validation/event";
-import { removeEventImage } from "@/lib/server/event-images";
 
 type RouteContext = { params: Promise<{ id: string }> };
 async function parseId(context: RouteContext) {
@@ -83,7 +82,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
     values.push(id);
     const [result] = await db.execute<ResultSetHeader>(
-      `UPDATE events SET ${sets.join(", ")} WHERE id = ?`,
+      `UPDATE events SET ${sets.join(", ")} WHERE id = ? AND deleted_at IS NULL`,
       values,
     );
     void result;
@@ -103,8 +102,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   try {
     const existing = await findEvent(id);
     if (!existing) return jsonError("not_found", 404);
-    const [result] = await db.execute<ResultSetHeader>("DELETE FROM events WHERE id = ?", [id]);
-    if (result.affectedRows) await removeEventImage(existing.imageUrl).catch(() => undefined);
+    const [result] = await db.execute<ResultSetHeader>(
+      "UPDATE events SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, id],
+    );
     return result.affectedRows ? new Response(null, { status: 204 }) : jsonError("not_found", 404);
   } catch {
     return jsonError("internal_error", 500);

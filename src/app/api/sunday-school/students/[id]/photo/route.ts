@@ -28,7 +28,7 @@ export async function GET(_request: Request, context: RouteContext) {
   if (!id) return jsonError("not_found", 404);
   try {
     const [rows] = await db.execute<ImageRow[]>(
-      "SELECT profile_image_key FROM sunday_school_students WHERE id = ? LIMIT 1",
+      "SELECT profile_image_key FROM sunday_school_students WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [id],
     );
     const image = rows[0]?.profile_image_key
@@ -58,7 +58,7 @@ export async function POST(request: Request, context: RouteContext) {
     const file = formData.get("photo");
     if (!(file instanceof File)) return jsonError("profile_image_required", 400);
     const [rows] = await db.execute<ImageRow[]>(
-      "SELECT profile_image_key FROM sunday_school_students WHERE id = ? LIMIT 1",
+      "SELECT profile_image_key FROM sunday_school_students WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [id],
     );
     if (!rows[0]) return jsonError("not_found", 404);
@@ -88,7 +88,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!id) return jsonError("not_found", 404);
   try {
     const [rows] = await db.execute<ImageRow[]>(
-      "SELECT profile_image_key FROM sunday_school_students WHERE id = ? LIMIT 1",
+      "SELECT profile_image_key FROM sunday_school_students WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [id],
     );
     if (!rows[0]) return jsonError("not_found", 404);

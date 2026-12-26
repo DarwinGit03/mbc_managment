@@ -53,6 +53,7 @@ export async function GET() {
           student.contact_person, student.contact_number, student.profile_image_key, student.is_active
         FROM sunday_school_students student
         INNER JOIN sunday_school_centers center ON center.id = student.center_id
+        WHERE student.deleted_at IS NULL
         ORDER BY student.is_active DESC, student.updated_at DESC, student.created_at DESC, student.id DESC`,
       ),
     ]);

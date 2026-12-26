@@ -5,7 +5,6 @@ import { isIsoDate } from "@/lib/server/attendance";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { requireSession } from "@/lib/server/session";
 import { uppercaseText } from "@/lib/text-format";
-import { removeProfileImage } from "@/lib/server/profile-images";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -52,7 +51,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   try {
     const [students] = await db.execute<StudentRow[]>(
-      "SELECT id FROM sunday_school_students WHERE id = ? LIMIT 1",
+      "SELECT id FROM sunday_school_students WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [id],
     );
     if (!students[0]) return jsonError("sunday_school_student_not_found", 404);
@@ -87,7 +86,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
     values.push(id);
     await db.execute<ResultSetHeader>(
-      `UPDATE sunday_school_students SET ${assignments.join(", ")} WHERE id = ?`,
+      `UPDATE sunday_school_students SET ${assignments.join(", ")} WHERE id = ? AND deleted_at IS NULL`,
       values,
     );
     return jsonOk({ success: true });
@@ -104,18 +103,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   if (!id) return jsonError("sunday_school_student_not_found", 404);
 
   try {
-    const [students] = await db.execute<StudentRow[]>(
-      "SELECT id, profile_image_key FROM sunday_school_students WHERE id = ? LIMIT 1",
-      [id],
-    );
-    if (!students[0]) return jsonError("sunday_school_student_not_found", 404);
     const [result] = await db.execute<ResultSetHeader>(
-      "DELETE FROM sunday_school_students WHERE id = ?",
-      [id],
+      "UPDATE sunday_school_students SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, id],
     );
-    if (result.affectedRows) {
-      await removeProfileImage(students[0].profile_image_key ?? null).catch(() => undefined);
-    }
     return result.affectedRows
       ? new Response(null, { status: 204 })
       : jsonError("sunday_school_student_not_found", 404);

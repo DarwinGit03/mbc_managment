@@ -13,7 +13,8 @@ export type TableActionIcon =
   | "access"
   | "toggle"
   | "followup"
-  | "photo";
+  | "photo"
+  | "restore";
 
 const paths: Record<TableActionIcon, ReactNode> = {
   edit: (
@@ -80,6 +81,13 @@ const paths: Record<TableActionIcon, ReactNode> = {
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <circle cx="12" cy="12" r="3" />
       <path d="M7 5l1-2h8l1 2" />
+    </>
+  ),
+  restore: (
+    <>
+      <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 8v4l3 2" />
     </>
   ),
 };

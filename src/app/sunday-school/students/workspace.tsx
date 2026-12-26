@@ -308,9 +308,9 @@ export function SundaySchoolStudentsWorkspace({
 
   async function deleteStudent(student: Student) {
     const approved = await confirm({
-      title: "Delete this student?",
-      message: `This will permanently remove ${studentName(student)} and their Sunday School attendance history. This action cannot be undone.`,
-      confirmLabel: "Delete student",
+      title: "Move this student to the recycle bin?",
+      message: `Move ${studentName(student)} to the recycle bin? An admin can restore the student and attendance history for 30 days.`,
+      confirmLabel: "Move to recycle bin",
       danger: true,
     });
     if (!approved) return;
@@ -323,7 +323,7 @@ export function SundaySchoolStudentsWorkspace({
       });
       const data = response.status === 204 ? null : await response.json();
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not delete student."));
-      setNotice(`${studentName(student)} was deleted.`);
+      setNotice(`${studentName(student)} moved to the recycle bin.`);
       await loadDirectory();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not delete student.");

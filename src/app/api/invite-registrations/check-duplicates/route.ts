@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
   try {
     const [events] = await db.execute<EventDateRow[]>(
-      "SELECT id, DATE_FORMAT(starts_at, '%Y-%m-%d') AS service_date FROM events WHERE id = ? LIMIT 1",
+      "SELECT id, DATE_FORMAT(starts_at, '%Y-%m-%d') AS service_date FROM events WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [parsed.data.eventId],
     );
     const event = events[0];
@@ -43,9 +43,9 @@ export async function POST(request: Request) {
       const [history] = await db.execute<RowDataPacket[]>(
         `SELECT history.id
          FROM invite_registration_history history
-         INNER JOIN invite_registrations person ON person.id = history.invite_registration_id
+         INNER JOIN invite_registrations person ON person.id = history.invite_registration_id AND person.deleted_at IS NULL
          WHERE history.activity_type = 'event_invitation'
-           AND history.event_id = ? AND history.activity_date = ?
+           AND history.deleted_at IS NULL AND history.event_id = ? AND history.activity_date = ?
            AND (
              (LOWER(TRIM(person.first_name)) = LOWER(TRIM(?))
                AND LOWER(TRIM(COALESCE(person.surname, ''))) = LOWER(TRIM(COALESCE(?, ''))))

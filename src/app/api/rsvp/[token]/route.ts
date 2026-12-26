@@ -32,7 +32,7 @@ async function findInvite(token: string) {
       DATE_FORMAT(e.starts_at, '%Y-%m-%dT%H:%i:%s.000Z') AS starts_at,
       IF(e.ends_at IS NULL, NULL, DATE_FORMAT(e.ends_at, '%Y-%m-%dT%H:%i:%s.000Z')) AS ends_at,
       e.location, e.status AS event_status
-     FROM event_invites i INNER JOIN events e ON e.id = i.event_id
+     FROM event_invites i INNER JOIN events e ON e.id = i.event_id AND e.deleted_at IS NULL
      WHERE i.token_hash = ? LIMIT 1`,
     [tokenHash(token)],
   );

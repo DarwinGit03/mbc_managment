@@ -127,16 +127,16 @@ async function SignedInDashboard() {
     try {
       const [[statuses], [ageGroups], [genders], [ministries]] = await Promise.all([
         db.execute<CountRow[]>(
-          "SELECT status AS category, COUNT(*) AS total FROM members GROUP BY status",
+          "SELECT status AS category, COUNT(*) AS total FROM members WHERE deleted_at IS NULL GROUP BY status",
         ),
         db.execute<CountRow[]>(
-          "SELECT member_group AS category, COUNT(*) AS total FROM members WHERE member_group IS NOT NULL GROUP BY member_group",
+          "SELECT member_group AS category, COUNT(*) AS total FROM members WHERE deleted_at IS NULL AND member_group IS NOT NULL GROUP BY member_group",
         ),
         db.execute<CountRow[]>(
-          "SELECT gender AS category, COUNT(*) AS total FROM members WHERE gender IS NOT NULL GROUP BY gender",
+          "SELECT gender AS category, COUNT(*) AS total FROM members WHERE deleted_at IS NULL AND gender IS NOT NULL GROUP BY gender",
         ),
         db.execute<(RowDataPacket & { total: number })[]>(
-          "SELECT COUNT(*) AS total FROM ministries WHERE is_active = 1",
+          "SELECT COUNT(*) AS total FROM ministries WHERE deleted_at IS NULL AND is_active = 1",
         ),
       ]);
       stats = {

@@ -44,15 +44,16 @@ export async function GET() {
         person.member_id,
         person.created_by_name, DATE_FORMAT(person.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
         (SELECT COUNT(*) FROM invite_registration_history history
-          WHERE history.invite_registration_id = person.id) AS history_count
+          WHERE history.invite_registration_id = person.id AND history.deleted_at IS NULL) AS history_count
         FROM invite_registrations person
+        WHERE person.deleted_at IS NULL
         ORDER BY person.updated_at DESC, person.created_at DESC, person.id DESC
         LIMIT 1000`,
       ),
       db.execute<GatheringRow[]>(
         `SELECT id, title, DATE_FORMAT(starts_at, '%Y-%m-%d %H:%i:%s') AS starts_at, status
         FROM events
-        WHERE status IN ('upcoming', 'ongoing', 'completed')
+        WHERE deleted_at IS NULL AND status IN ('upcoming', 'ongoing', 'completed')
         ORDER BY starts_at DESC, id DESC`,
       ),
     ]);
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     await synchronizeEventStatuses();
     await connection.beginTransaction();
     const [eventRows] = await connection.execute<GatheringRow[]>(
-      "SELECT id, title, DATE(starts_at) AS starts_at, status FROM events WHERE id = ? LIMIT 1",
+      "SELECT id, title, DATE(starts_at) AS starts_at, status FROM events WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [parsed.data.eventId],
     );
     const event = eventRows[0];
@@ -128,6 +129,7 @@ export async function POST(request: Request) {
          FROM invite_registration_history history
          INNER JOIN invite_registrations person ON person.id = history.invite_registration_id
          WHERE history.activity_type = 'event_invitation'
+           AND history.deleted_at IS NULL AND person.deleted_at IS NULL
            AND history.event_id = ? AND history.activity_date = ?
            AND (
              (LOWER(TRIM(person.first_name)) = LOWER(TRIM(?))
@@ -152,7 +154,7 @@ export async function POST(request: Request) {
       let inviteeId: number | undefined;
       if (record.email) {
         const [matches] = await connection.execute<(RowDataPacket & { id: number })[]>(
-          "SELECT id FROM invite_registrations WHERE LOWER(email) = LOWER(?) ORDER BY id LIMIT 1",
+          "SELECT id FROM invite_registrations WHERE deleted_at IS NULL AND LOWER(email) = LOWER(?) ORDER BY id LIMIT 1",
           [record.email],
         );
         inviteeId = matches[0]?.id;
@@ -160,7 +162,7 @@ export async function POST(request: Request) {
       if (!inviteeId) {
         const [matches] = await connection.execute<(RowDataPacket & { id: number })[]>(
           `SELECT id FROM invite_registrations
-           WHERE LOWER(TRIM(first_name)) = LOWER(TRIM(?))
+         WHERE deleted_at IS NULL AND LOWER(TRIM(first_name)) = LOWER(TRIM(?))
              AND LOWER(TRIM(COALESCE(surname, ''))) = LOWER(TRIM(COALESCE(?, '')))
            ORDER BY id LIMIT 1`,
           [record.firstName, record.surname],

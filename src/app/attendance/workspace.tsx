@@ -482,8 +482,18 @@ export function AttendanceWorkspace({
                   setTab("rollcall");
                   setSearch("");
                 }}
-                className={`rounded-lg px-4 py-2 text-sm ${tab === "rollcall" ? "bg-emerald-900 text-white" : "text-stone-600"}`}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm ${tab === "rollcall" ? "bg-emerald-900 text-white" : "text-stone-600"}`}
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M5 12.5 9.5 17 19 7.5" />
+                </svg>
                 Present
               </button>
               <button
@@ -492,8 +502,19 @@ export function AttendanceWorkspace({
                   setSearch("");
                   setPage(1);
                 }}
-                className={`rounded-lg px-4 py-2 text-sm ${tab === "monitoring" ? "bg-emerald-900 text-white" : "text-stone-600"}`}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm ${tab === "monitoring" ? "bg-emerald-900 text-white" : "text-stone-600"}`}
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5m4-1v5l3 2" />
+                </svg>
                 Monitoring
               </button>
             </div>

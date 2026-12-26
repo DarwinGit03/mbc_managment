@@ -47,6 +47,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
        FROM invite_registration_history history
        INNER JOIN invite_registrations person ON person.id = history.invite_registration_id
        WHERE history.event_id = ? AND history.activity_type = 'event_invitation'
+         AND history.deleted_at IS NULL AND person.deleted_at IS NULL
        LIMIT 1000`,
         [eventId],
       ),
@@ -58,7 +59,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
          FROM member_event_registrations registration
          INNER JOIN members member ON member.id = registration.member_id
          INNER JOIN events event ON event.id = registration.event_id
-         WHERE registration.event_id = ?
+         WHERE registration.event_id = ? AND registration.deleted_at IS NULL
+           AND member.deleted_at IS NULL AND event.deleted_at IS NULL
          LIMIT 1000`,
         [eventId],
       ),
@@ -127,13 +129,15 @@ export async function DELETE(
     let result: ResultSetHeader;
     if (recordType === "Invite") {
       [result] = await db.execute<ResultSetHeader>(
-        "DELETE FROM invite_registration_history WHERE id = ? AND event_id = ? AND activity_type = 'event_invitation'",
-        [recordId, eventId],
+        `UPDATE invite_registration_history SET deleted_at = NOW(3), deleted_by_user_id = ?
+         WHERE id = ? AND event_id = ? AND activity_type = 'event_invitation' AND deleted_at IS NULL`,
+        [auth.user.id, recordId, eventId],
       );
     } else if (recordType === "Member") {
       [result] = await db.execute<ResultSetHeader>(
-        "DELETE FROM member_event_registrations WHERE id = ? AND event_id = ?",
-        [recordId, eventId],
+        `UPDATE member_event_registrations SET deleted_at = NOW(3), deleted_by_user_id = ?
+         WHERE id = ? AND event_id = ? AND deleted_at IS NULL`,
+        [auth.user.id, recordId, eventId],
       );
     } else {
       return jsonError("invite_gathering_not_found", 404);

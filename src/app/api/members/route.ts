@@ -33,7 +33,7 @@ export async function GET(request: Request) {
               m.invited_by_member_id, m.created_by_name, m.created_at, m.updated_at
        FROM members m
        LEFT JOIN church_positions p ON p.id = m.church_position_id
-       ${where.sql.replace(/\b(status|first_name|last_name|email|id)\b/g, "m.$1")}
+       WHERE m.deleted_at IS NULL${where.sql ? ` AND ${where.sql.replace(/^WHERE\s*/, "").replace(/\b(status|first_name|last_name|email|id)\b/g, "m.$1")}` : ""}
        ORDER BY m.updated_at DESC, m.created_at DESC, m.id DESC
        LIMIT 500`,
       where.values,
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   try {
     if (member.invitedByMemberId) {
       const [inviterRows] = await db.execute<MemberRow[]>(
-        "SELECT id FROM members WHERE id = ? LIMIT 1",
+        "SELECT id FROM members WHERE id = ? AND deleted_at IS NULL LIMIT 1",
         [member.invitedByMemberId],
       );
       if (!inviterRows[0]) return jsonError("inviter_not_found", 400);

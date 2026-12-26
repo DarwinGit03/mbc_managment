@@ -26,7 +26,9 @@ export async function GET(request: Request) {
     await synchronizeEventStatuses();
     const where = buildEventWhere(parsed.data);
     const visibility = memberView ? "status IN ('upcoming', 'ongoing', 'completed')" : "";
-    const sqlWhere = [visibility, where.sql.replace(/^WHERE\s*/, "")].filter(Boolean).join(" AND ");
+    const sqlWhere = ["deleted_at IS NULL", visibility, where.sql.replace(/^WHERE\s*/, "")]
+      .filter(Boolean)
+      .join(" AND ");
     const [rows] = await db.execute<EventRow[]>(
       `SELECT ${eventColumns} FROM events ${sqlWhere ? `WHERE ${sqlWhere}` : ""} ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 200`,
       where.values,
@@ -60,7 +62,7 @@ export async function POST(request: Request) {
     );
     await synchronizeEventStatuses();
     const created = await db.execute<EventRow[]>(
-      `SELECT ${eventColumns} FROM events WHERE id = ? LIMIT 1`,
+      `SELECT ${eventColumns} FROM events WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
       [result.insertId],
     );
     return created[0][0]

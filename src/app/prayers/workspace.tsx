@@ -130,6 +130,26 @@ export function PrayersWorkspace({
     }
   }
 
+  async function moveToRecycleBin(request: Prayer) {
+    const accepted = await confirm({
+      title: "Move prayer request to the recycle bin?",
+      message: "Admins can restore it for 30 days before it is permanently removed.",
+      confirmLabel: "Move to recycle bin",
+      danger: true,
+    });
+    if (!accepted) return;
+    try {
+      const response = await fetch(`/api/prayers/${request.id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(apiErrorMessage(data, "Could not move this prayer request."));
+      setNotice("Prayer request moved to the recycle bin.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not move this prayer request.");
+    }
+  }
+
   async function removeComment(request: Prayer, comment: PrayerComment) {
     const accepted = await confirm({
       title: "Remove this comment?",
@@ -260,8 +280,19 @@ export function PrayersWorkspace({
           <div className="mt-4 flex justify-end">
             <button
               disabled={saving}
-              className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
             >
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z" />
+                <path d="M12 10v6m-3-3h6" />
+              </svg>
               {saving ? "Sending…" : "Send prayer request"}
             </button>
           </div>
@@ -288,8 +319,19 @@ export function PrayersWorkspace({
                   setPage(1);
                   setBucket("active");
                 }}
-                className={`rounded-lg px-3 py-2 text-sm font-medium ${bucket === "active" ? "bg-[#27377f] text-white" : "text-stone-600 hover:bg-stone-50"}`}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${bucket === "active" ? "bg-[#27377f] text-white" : "text-stone-600 hover:bg-stone-50"}`}
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="m8 12 2.5 2.5L16 9" />
+                </svg>
                 Active
               </button>
               <button
@@ -299,8 +341,19 @@ export function PrayersWorkspace({
                   setPage(1);
                   setBucket("answered");
                 }}
-                className={`rounded-lg px-3 py-2 text-sm font-medium ${bucket === "answered" ? "bg-[#27377f] text-white" : "text-stone-600 hover:bg-stone-50"}`}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${bucket === "answered" ? "bg-[#27377f] text-white" : "text-stone-600 hover:bg-stone-50"}`}
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" />
+                  <path d="M4 4v4.5h4.5m3.5-.5v4l3 2" />
+                </svg>
                 Answered
               </button>
             </div>
@@ -417,6 +470,15 @@ export function PrayersWorkspace({
                           <option value="answered">Answered</option>
                         </select>
                       </label>
+                    )}
+                    {role === "admin" && permissions.delete && (
+                      <button
+                        type="button"
+                        onClick={() => void moveToRecycleBin(request)}
+                        className="mt-4 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                      >
+                        Move to recycle bin
+                      </button>
                     )}
                   </article>
                 ))}

@@ -765,7 +765,7 @@ export function InviteRegistrationsWorkspace({
       setPendingNameUpdate(null);
       setToast({
         message: data.merged
-          ? "Duplicate invitee merged. History is now on the selected record and the duplicate record was removed."
+          ? "Duplicate invitee merged. History is now on the selected record and the duplicate record is in the recycle bin."
           : "Invite registration updated. Existing history remains linked.",
         kind: "success",
       });
@@ -824,7 +824,7 @@ export function InviteRegistrationsWorkspace({
       setDeleteHistoryItem(null);
       await openHistory(historyPerson);
       await loadRegistrations();
-      setToast({ message: "History record removed.", kind: "success" });
+      setToast({ message: "History record moved to the recycle bin.", kind: "success" });
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not remove this history record.",
@@ -836,9 +836,9 @@ export function InviteRegistrationsWorkspace({
   async function removeInvitee(entry: InviteRegistration) {
     if (!permissions.delete) return;
     const confirmed = await confirmation.confirm({
-      title: "Delete invitee?",
-      message: `Delete ${fullName(entry)} and all of their invite registration history?`,
-      confirmLabel: "Delete invitee",
+      title: "Move invitee to the recycle bin?",
+      message: `Move ${fullName(entry)} and their history to the recycle bin? An admin can restore them for 30 days.`,
+      confirmLabel: "Move to recycle bin",
     });
     if (!confirmed) return;
     try {
@@ -846,7 +846,7 @@ export function InviteRegistrationsWorkspace({
       const data = await response.json();
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not delete this invitee."));
       await loadRegistrations();
-      setToast({ message: "Invitee and history deleted.", kind: "success" });
+      setToast({ message: "Invitee and history moved to the recycle bin.", kind: "success" });
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not delete this invitee.",
@@ -858,9 +858,9 @@ export function InviteRegistrationsWorkspace({
   async function removeGatheringInvitee(invitee: GatheringInvitee) {
     if (!permissions.delete || !gatheringReportId) return;
     const confirmed = await confirmation.confirm({
-      title: "Remove gathering registration?",
-      message: `Remove ${[invitee.firstName, invitee.surname].filter(Boolean).join(" ")} from this gathering's invitee list?`,
-      confirmLabel: "Remove registration",
+      title: "Move event registration to the recycle bin?",
+      message: `Move ${[invitee.firstName, invitee.surname].filter(Boolean).join(" ")} from this event to the recycle bin? An admin can restore it for 30 days.`,
+      confirmLabel: "Move to recycle bin",
     });
     if (!confirmed) return;
     const [recordType, rawId] = invitee.historyId.split("-");
@@ -874,7 +874,7 @@ export function InviteRegistrationsWorkspace({
         throw new Error(apiErrorMessage(data, "Could not remove this registration."));
       await loadGatheringReport(gatheringReportId);
       await loadRegistrations();
-      setToast({ message: "Gathering registration removed.", kind: "success" });
+      setToast({ message: "Event registration moved to the recycle bin.", kind: "success" });
     } catch (cause) {
       setToast({
         message: cause instanceof Error ? cause.message : "Could not remove this registration.",
@@ -1978,7 +1978,7 @@ export function InviteRegistrationsWorkspace({
                                 className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-50"
                                 onClick={() => setDeleteHistoryItem(item)}
                               >
-                                Remove
+                                Move to bin
                               </button>
                             )}
                           </div>
@@ -2119,11 +2119,10 @@ export function InviteRegistrationsWorkspace({
               !
             </span>
             <h2 id="remove-history-title" className="mt-4 text-lg font-semibold">
-              Remove this history record?
+              Move this history record to the recycle bin?
             </h2>
             <p className="mt-2 text-sm leading-6 text-stone-600">
-              “{deleteHistoryItem.activityName}” will be permanently removed from{" "}
-              {historyPerson ? fullName(historyPerson) : "this invitee"}’s history.
+              This history entry will be recoverable by an admin for 30 days.
             </p>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
@@ -2138,7 +2137,7 @@ export function InviteRegistrationsWorkspace({
                 className="min-h-10 rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
                 onClick={() => void removeHistoryItem()}
               >
-                Remove history
+                Move to recycle bin
               </button>
             </div>
           </section>

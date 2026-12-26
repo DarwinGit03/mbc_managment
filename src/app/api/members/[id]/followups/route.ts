@@ -67,9 +67,10 @@ export async function POST(request: Request, context: RouteContext) {
   const parsed = await parseJson(request, followupSchema);
   if (!parsed.success) return parsed.response;
   try {
-    const [members] = await db.execute<MemberRow[]>("SELECT id FROM members WHERE id = ? LIMIT 1", [
-      memberId,
-    ]);
+    const [members] = await db.execute<MemberRow[]>(
+      "SELECT id FROM members WHERE id = ? AND deleted_at IS NULL LIMIT 1",
+      [memberId],
+    );
     if (!members[0]) return jsonError("member_not_found", 404);
     let shepherdingType: { id: number; name: string } | null = null;
     if (parsed.data.shepherdingTypeId != null) {

@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     const dates = schedule.map((item) => addDays(weekStart, item.offset));
     const [[members], [sessions], [activeCount]] = await Promise.all([
       db.execute<MemberRow[]>(
-        `SELECT id, first_name, last_name, phone, email, status FROM members ${statusFilter === "all" ? "" : "WHERE status = ?"} ORDER BY first_name, last_name, id`,
+        `SELECT id, first_name, last_name, phone, email, status FROM members WHERE deleted_at IS NULL${statusFilter === "all" ? "" : " AND status = ?"} ORDER BY first_name, last_name, id`,
         statusFilter === "all" ? [] : [statusFilter],
       ),
       db.execute<SessionRow[]>(
@@ -71,7 +71,7 @@ export async function GET(request: Request) {
         [dates[0], dates[1]],
       ),
       db.execute<(RowDataPacket & { total: number })[]>(
-        "SELECT COUNT(*) AS total FROM members WHERE status = 'active'",
+        "SELECT COUNT(*) AS total FROM members WHERE deleted_at IS NULL AND status = 'active'",
       ),
     ]);
     const sessionIds = sessions.map((session) => session.id);
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
     if (allIds.length) {
       const placeholders = allIds.map(() => "?").join(",");
       const [active] = await connection.execute<MemberRow[]>(
-        `SELECT id, first_name, last_name, phone, email FROM members WHERE status = 'active' AND id IN (${placeholders})`,
+        `SELECT id, first_name, last_name, phone, email FROM members WHERE deleted_at IS NULL AND status = 'active' AND id IN (${placeholders})`,
         allIds,
       );
       if (active.length !== allIds.length) {
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       );
       const session = sessions[0];
       const [inactivePresent] = await connection.execute<PresentRow[]>(
-        "SELECT ap.session_id, ap.member_id FROM attendance_present ap INNER JOIN members m ON m.id = ap.member_id WHERE ap.session_id = ? AND m.status <> 'active'",
+        "SELECT ap.session_id, ap.member_id FROM attendance_present ap INNER JOIN members m ON m.id = ap.member_id WHERE ap.session_id = ? AND m.deleted_at IS NULL AND m.status <> 'active'",
         [session.id],
       );
       const memberIds = [

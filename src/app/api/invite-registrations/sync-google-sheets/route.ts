@@ -222,7 +222,7 @@ export async function POST(request: Request) {
     await synchronizeEventStatuses();
     const [eventRows] = await db.execute<EventRow[]>(
       `SELECT id, title, DATE_FORMAT(starts_at, '%Y-%m-%d') AS starts_at, status
-       FROM events WHERE id = ? LIMIT 1`,
+       FROM events WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
       [parsedBody.data.eventId],
     );
     const event = eventRows[0];
@@ -296,7 +296,7 @@ export async function POST(request: Request) {
                 DATE_FORMAT(baptism_date, '%Y-%m-%d') AS baptism_date,
                 invited_by_member_id,
                 status
-         FROM members`,
+         FROM members WHERE deleted_at IS NULL`,
       );
       const byMemberEmail = new Map<string, ExistingMemberRow>();
       const byMemberName = new Map<string, ExistingMemberRow[]>();
@@ -430,9 +430,10 @@ export async function POST(request: Request) {
           membersAdded += 1;
         }
         await connection.execute<ResultSetHeader>(
-          `INSERT IGNORE INTO member_event_registrations
+          `INSERT INTO member_event_registrations
             (member_id, event_id, created_by_user_id, created_by_name)
-           VALUES (?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE deleted_at = NULL, deleted_by_user_id = NULL`,
           [memberId, event.id, auth.user.id, auth.user.displayName],
         );
       }
@@ -443,9 +444,9 @@ export async function POST(request: Request) {
       for (const record of inviteRecords.values()) {
         let [matches] = await connection.execute<(RowDataPacket & { id: number })[]>(
           record.email
-            ? "SELECT id FROM invite_registrations WHERE LOWER(email) = LOWER(?) ORDER BY id LIMIT 1 FOR UPDATE"
+            ? "SELECT id FROM invite_registrations WHERE deleted_at IS NULL AND LOWER(email) = LOWER(?) ORDER BY id LIMIT 1 FOR UPDATE"
             : `SELECT id FROM invite_registrations
-               WHERE LOWER(TRIM(first_name)) = LOWER(TRIM(?))
+               WHERE deleted_at IS NULL AND LOWER(TRIM(first_name)) = LOWER(TRIM(?))
                  AND LOWER(TRIM(COALESCE(surname, ''))) = LOWER(TRIM(COALESCE(?, '')))
                ORDER BY id LIMIT 1 FOR UPDATE`,
           record.email ? [record.email] : [record.firstName, record.surname],
@@ -503,7 +504,7 @@ export async function POST(request: Request) {
 
         const [[existingHistory]] = await connection.execute<RowDataPacket[]>(
           `SELECT id FROM invite_registration_history
-           WHERE invite_registration_id = ? AND activity_type = 'event_invitation'
+             WHERE invite_registration_id = ? AND deleted_at IS NULL AND activity_type = 'event_invitation'
              AND event_id = ? LIMIT 1`,
           [inviteeId, event.id],
         );

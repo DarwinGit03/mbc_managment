@@ -190,9 +190,9 @@ export function MinistriesWorkspace({
   async function deleteMinistry(ministry: Ministry) {
     if (
       !(await confirmation.confirm({
-        title: "Remove this ministry?",
-        message: `Remove ${ministry.name}? Its roster and ministry details will be permanently removed.`,
-        confirmLabel: "Remove ministry",
+        title: "Move ministry to the recycle bin?",
+        message: `Move ${ministry.name} to the recycle bin? An admin can restore it with its roster for 30 days.`,
+        confirmLabel: "Move to recycle bin",
         danger: true,
       }))
     )
@@ -202,7 +202,7 @@ export function MinistriesWorkspace({
       const data = response.status === 204 ? null : await response.json();
       if (!response.ok) throw new Error(apiErrorMessage(data, "Could not remove ministry."));
       if (editingId === ministry.id) closeMinistryDialog();
-      setNotice(`${ministry.name} removed.`);
+      setNotice(`${ministry.name} moved to the recycle bin.`);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not remove ministry.");
@@ -291,8 +291,19 @@ export function MinistriesWorkspace({
               <button
                 type="button"
                 onClick={startCreate}
-                className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white"
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white"
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M12 5v14m-7-7h14" />
+                  <circle cx="12" cy="12" r="9" />
+                </svg>
                 Add ministry
               </button>
             </div>
@@ -420,8 +431,21 @@ export function MinistriesWorkspace({
               <button
                 type="button"
                 onClick={() => setPositionDialog(true)}
-                className="mt-4 w-full rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 px-4 py-2.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50"
               >
+                <svg
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M4 5h16M4 12h16M4 19h16" />
+                  <circle cx="8" cy="5" r="1" fill="currentColor" />
+                  <circle cx="16" cy="12" r="1" fill="currentColor" />
+                  <circle cx="10" cy="19" r="1" fill="currentColor" />
+                </svg>
                 View and manage positions
               </button>
             )}

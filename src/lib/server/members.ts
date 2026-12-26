@@ -80,9 +80,9 @@ export async function findMember(id: number): Promise<Member | null> {
             m.created_by_name,
             m.created_at, m.updated_at
      FROM members AS m
-     LEFT JOIN members AS i ON i.id = m.invited_by_member_id
+     LEFT JOIN members AS i ON i.id = m.invited_by_member_id AND i.deleted_at IS NULL
      LEFT JOIN church_positions AS p ON p.id = m.church_position_id
-     WHERE m.id = ?
+     WHERE m.id = ? AND m.deleted_at IS NULL
      LIMIT 1`,
     [id],
   );

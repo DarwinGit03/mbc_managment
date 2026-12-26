@@ -4,7 +4,6 @@ import { requireSession } from "@/lib/server/session";
 import { findMember, isDuplicateEmail } from "@/lib/server/members";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { memberUpdateSchema } from "@/lib/validation/member";
-import { removeProfileImage } from "@/lib/server/profile-images";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -42,7 +41,7 @@ export async function GET(_request: Request, context: RouteContext) {
        FROM invite_registrations invitee
        INNER JOIN invite_registration_history history
          ON history.invite_registration_id = invitee.id
-       WHERE invitee.member_id = ?
+       WHERE invitee.member_id = ? AND invitee.deleted_at IS NULL AND history.deleted_at IS NULL
        ORDER BY history.activity_date DESC, history.created_at DESC, history.id DESC`,
         [id],
       ),
@@ -77,7 +76,7 @@ export async function GET(_request: Request, context: RouteContext) {
                 DATE_FORMAT(registration.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
          FROM member_event_registrations registration
          INNER JOIN events event ON event.id = registration.event_id
-         WHERE registration.member_id = ?
+         WHERE registration.member_id = ? AND registration.deleted_at IS NULL AND event.deleted_at IS NULL
          ORDER BY created_at DESC, id DESC`,
         [id, id],
       ),
@@ -152,7 +151,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
   if (parsed.data.invitedByMemberId) {
     const [inviterRows] = await db.execute<(RowDataPacket & { id: number })[]>(
-      "SELECT id FROM members WHERE id = ? LIMIT 1",
+      "SELECT id FROM members WHERE id = ? AND deleted_at IS NULL LIMIT 1",
       [parsed.data.invitedByMemberId],
     );
     if (!inviterRows[0]) return jsonError("inviter_not_found", 400);
@@ -167,7 +166,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     values.push(id);
     const [result] = await db.execute<ResultSetHeader>(
-      `UPDATE members SET ${assignments.join(", ")} WHERE id = ?`,
+      `UPDATE members SET ${assignments.join(", ")} WHERE id = ? AND deleted_at IS NULL`,
       values,
     );
     if (!result.affectedRows) return jsonError("not_found", 404);
@@ -185,14 +184,10 @@ export async function DELETE(_request: Request, context: RouteContext) {
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);
   try {
-    const [images] = await db.execute<(RowDataPacket & { profile_image_key: string | null })[]>(
-      "SELECT profile_image_key FROM members WHERE id = ? LIMIT 1",
-      [id],
+    const [result] = await db.execute<ResultSetHeader>(
+      "UPDATE members SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, id],
     );
-    const [result] = await db.execute<ResultSetHeader>("DELETE FROM members WHERE id = ?", [id]);
-    if (result.affectedRows) {
-      await removeProfileImage(images[0]?.profile_image_key ?? null).catch(() => undefined);
-    }
     return result.affectedRows ? new Response(null, { status: 204 }) : jsonError("not_found", 404);
   } catch {
     return jsonError("internal_error", 500);

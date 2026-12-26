@@ -34,7 +34,7 @@ export async function PATCH(request: Request, context: Context) {
     return jsonError("duplicate_members", 400);
   if (parsed.data.leaderMemberId) {
     const [leader] = await db.execute<(RowDataPacket & { id: number })[]>(
-      "SELECT id FROM members WHERE id = ? AND status = 'active' LIMIT 1",
+      "SELECT id FROM members WHERE id = ? AND deleted_at IS NULL AND status = 'active' LIMIT 1",
       [parsed.data.leaderMemberId],
     );
     if (!leader[0]) return jsonError("active_members_only", 400);
@@ -43,7 +43,7 @@ export async function PATCH(request: Request, context: Context) {
     const ids = parsed.data.memberIds;
     if (ids.length) {
       const [existing] = await db.execute<(RowDataPacket & { id: number })[]>(
-        `SELECT id FROM members WHERE status = 'active' AND id IN (${ids.map(() => "?").join(",")})`,
+        `SELECT id FROM members WHERE deleted_at IS NULL AND status = 'active' AND id IN (${ids.map(() => "?").join(",")})`,
         ids,
       );
       if (existing.length !== ids.length) return jsonError("active_members_only", 400);
@@ -68,7 +68,7 @@ export async function PATCH(request: Request, context: Context) {
     try {
       await connection.beginTransaction();
       const [found] = await connection.execute<(RowDataPacket & { id: number })[]>(
-        "SELECT id FROM ministries WHERE id = ?",
+        "SELECT id FROM ministries WHERE id = ? AND deleted_at IS NULL",
         [id],
       );
       if (!found.length) {
@@ -116,7 +116,10 @@ export async function DELETE(_request: Request, context: Context) {
   const id = await getId(context);
   if (!id) return jsonError("not_found", 404);
   try {
-    const [result] = await db.execute<ResultSetHeader>("DELETE FROM ministries WHERE id = ?", [id]);
+    const [result] = await db.execute<ResultSetHeader>(
+      "UPDATE ministries SET deleted_at = NOW(3), deleted_by_user_id = ? WHERE id = ? AND deleted_at IS NULL",
+      [auth.user.id, id],
+    );
     return result.affectedRows ? new Response(null, { status: 204 }) : jsonError("not_found", 404);
   } catch {
     return jsonError("ministry_in_use", 409);

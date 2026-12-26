@@ -25,7 +25,7 @@ export async function getUpcomingPublicEvents(): Promise<PublicEvent[] | null> {
               DATE_FORMAT(starts_at, '%Y-%m-%dT%H:%i:%s.000Z') AS startsAt,
               location, registration_url AS registrationUrl, image_path AS imageUrl
        FROM events
-       WHERE is_public = 1
+       WHERE deleted_at IS NULL AND is_public = 1
          AND status IN ('upcoming', 'ongoing')
          AND starts_at >= UTC_TIMESTAMP(3)
        ORDER BY starts_at ASC, id ASC
@@ -67,9 +67,9 @@ export async function getPublicPrayerRequests(): Promise<PublicPrayerRequest[] |
     const [rows] = await db.execute<PublicPrayerRow[]>(
       `SELECT id, message, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS createdAt
        FROM prayer_requests
-       WHERE visibility = 'public' AND status <> 'answered'
+       WHERE deleted_at IS NULL AND visibility = 'public' AND status <> 'answered'
        ORDER BY created_at DESC, id DESC
-       LIMIT 12`,
+       LIMIT 50`,
     );
     if (!rows.length) return [];
 

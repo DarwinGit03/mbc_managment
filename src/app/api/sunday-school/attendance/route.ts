@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     if (studentIds.length) {
       const placeholders = studentIds.map(() => "?").join(",");
       const [activeStudents] = await connection.execute<(RowDataPacket & { id: number })[]>(
-        `SELECT id FROM sunday_school_students WHERE is_active = 1 AND id IN (${placeholders})`,
+        `SELECT id FROM sunday_school_students WHERE deleted_at IS NULL AND is_active = 1 AND id IN (${placeholders})`,
         studentIds,
       );
       if (activeStudents.length !== studentIds.length) {

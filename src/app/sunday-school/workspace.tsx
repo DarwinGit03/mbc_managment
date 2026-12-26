@@ -394,28 +394,60 @@ export function SundaySchoolWorkspace({
               Choose a month to see every Sunday side by side. Save each week separately.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <nav aria-label="Sunday School views" className="flex flex-wrap gap-2">
             <button
-              className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${tab === "present" ? "bg-emerald-900 text-white" : "border border-stone-200 bg-white text-stone-700"}`}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${tab === "present" ? "bg-emerald-900 text-white" : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"}`}
               onClick={() => setTab("present")}
               type="button"
             >
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M5 12.5 9.5 17 19 7.5" />
+              </svg>
               Present
             </button>
             <button
-              className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${tab === "monitoring" ? "bg-emerald-900 text-white" : "border border-stone-200 bg-white text-stone-700"}`}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${tab === "monitoring" ? "bg-emerald-900 text-white" : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"}`}
               onClick={() => setTab("monitoring")}
               type="button"
             >
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5m4-1v5l3 2" />
+              </svg>
               Monitoring
             </button>
             <Link
-              className="rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-50"
               href="/sunday-school/students"
             >
+              <svg
+                aria-hidden="true"
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m12-13a4 4 0 0 1 0 8m4 5v-2a4 4 0 0 0-3-3.9" />
+                <circle cx="10" cy="7" r="4" />
+              </svg>
               Enrollment &amp; students
             </Link>
-          </div>
+          </nav>
         </div>
 
         {error && (

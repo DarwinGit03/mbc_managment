@@ -14,7 +14,7 @@ function parseId(raw: string) {
   const id = Number(raw);
   return Number.isSafeInteger(id) ? id : null;
 }
-const selectInvite = `SELECT i.id, i.event_id, e.title AS event_title, i.guest_name, i.guest_email, i.status, i.created_at FROM event_invites i INNER JOIN events e ON e.id = i.event_id`;
+const selectInvite = `SELECT i.id, i.event_id, e.title AS event_title, i.guest_name, i.guest_email, i.status, i.created_at FROM event_invites i INNER JOIN events e ON e.id = i.event_id AND e.deleted_at IS NULL`;
 
 export async function PATCH(request: Request, context: RouteContext) {
   const auth = await requireSession(["admin", "leader"], "invitations", "update");

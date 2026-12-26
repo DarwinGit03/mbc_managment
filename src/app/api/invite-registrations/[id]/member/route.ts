@@ -31,7 +31,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       `SELECT id, first_name, surname, email, contact_number,
               DATE_FORMAT(birthday, '%Y-%m-%d') AS birthday, address,
               contact_person, contact_person_number, member_id
-       FROM invite_registrations WHERE id = ? FOR UPDATE`,
+       FROM invite_registrations WHERE id = ? AND deleted_at IS NULL FOR UPDATE`,
       [id],
     );
     const invitee = rows[0];
@@ -50,7 +50,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
     const [existingMembers] = invitee.email
       ? await connection.execute<(RowDataPacket & { id: number })[]>(
-          "SELECT id FROM members WHERE LOWER(email) = LOWER(?) LIMIT 1",
+          "SELECT id FROM members WHERE deleted_at IS NULL AND LOWER(email) = LOWER(?) LIMIT 1",
           [invitee.email],
         )
       : [[] as (RowDataPacket & { id: number })[], []];

@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   try {
     const [[members], [sessions]] = await Promise.all([
       db.execute<MemberRosterRow[]>(
-        "SELECT id, first_name, last_name, phone, email FROM members WHERE status = 'active' ORDER BY first_name, last_name, id",
+        "SELECT id, first_name, last_name, phone, email FROM members WHERE deleted_at IS NULL AND status = 'active' ORDER BY first_name, last_name, id",
       ),
       db.execute<SessionRow[]>(
         "SELECT id, status, DATE_FORMAT(service_date, '%Y-%m-%d') AS service_date, finalized_at FROM attendance_sessions WHERE meeting_type = ? AND service_date = ? LIMIT 1",
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (ids.length) {
       const placeholders = ids.map(() => "?").join(",");
       const [active] = await connection.execute<MemberRosterRow[]>(
-        `SELECT id FROM members WHERE status = 'active' AND id IN (${placeholders})`,
+        `SELECT id FROM members WHERE deleted_at IS NULL AND status = 'active' AND id IN (${placeholders})`,
         ids,
       );
       if (active.length !== ids.length) {
