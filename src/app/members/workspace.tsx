@@ -11,6 +11,7 @@ import type { ModuleActionAccess } from "@/lib/server/module-access";
 import { Pagination, TABLE_PAGE_SIZE } from "../components/pagination";
 import { FeedbackToast, useConfirmDialog } from "../components/feedback";
 import { LogoutButton } from "../dashboard/logout-button";
+import { formatMemberId } from "@/lib/member-id";
 
 type MemberItem = {
   id: number;
@@ -400,11 +401,8 @@ export function MemberWorkspace({
                               {member.firstName} {member.lastName}
                             </p>
                             <p className="mt-0.5 text-xs text-stone-400">
-                              Date saved{" "}
-                              {member.savedDate
-                                ? new Date(`${member.savedDate}T00:00:00`).toLocaleDateString()
-                                : "Not recorded"}{" "}
-                              · Added by {member.createdByName ?? "Not recorded"}
+                              User ID: {formatMemberId(member.id)} · Added by{" "}
+                              {member.createdByName ?? "Not recorded"}
                             </p>
                             {permissions.update && (
                               <Link

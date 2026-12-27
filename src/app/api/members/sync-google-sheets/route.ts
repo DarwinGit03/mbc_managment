@@ -5,12 +5,14 @@ import { readGoogleSheetValues, GoogleSheetsError } from "@/lib/server/google-sh
 import { hasModuleActionAccess } from "@/lib/server/module-access";
 import { requireSession } from "@/lib/server/session";
 import { memberCreateSchema } from "@/lib/validation/member";
+import { parseMemberId } from "@/lib/member-id";
 
 const MAX_SPREADSHEETS = 10;
 const MAX_ROWS_PER_SPREADSHEET = 500;
 const MEMBER_STATUSES = new Set(["active", "inactive", "abroad", "other"]);
 
 type MemberSheetRecord = {
+  memberId: number | null;
   firstName: string;
   lastName: string;
   email: string | null;
@@ -114,6 +116,7 @@ function readMemberRows(values: unknown[][]): MemberSheetRecord[] {
     }
     const firstName = cellString(fieldValue(row, headers, ["First name", "Given name"]));
     const lastName = cellString(fieldValue(row, headers, ["Last name", "Surname"]));
+    const memberId = memberIdValue(fieldValue(row, headers, ["Member ID", "MBC Member ID"]));
     if (!firstName && !lastName) continue;
     const contactNumberHeaders = headers.get("contactnumber") ?? [];
     const rawStatus = cellString(fieldValue(row, headers, ["Status"])).toLowerCase();
@@ -172,6 +175,7 @@ function readMemberRows(values: unknown[][]): MemberSheetRecord[] {
       );
     }
     records.push({
+      memberId,
       firstName: parsed.data.firstName,
       lastName: parsed.data.lastName,
       email: parsed.data.email ?? null,
@@ -203,7 +207,15 @@ function birthdayIdentity(firstName: string, lastName: string, birthDate: string
 }
 
 function nameIdentity(firstName: string, lastName: string) {
-  return `${firstName}|${lastName}`;
+  return `${firstName.trim().toUpperCase()}|${lastName.trim().toUpperCase()}`;
+}
+
+function memberIdValue(value: unknown) {
+  const text = cellString(value);
+  if (!text) return null;
+  const memberId = parseMemberId(text);
+  if (!memberId) throw new Error("member_google_invalid_member_id");
+  return memberId;
 }
 
 function inviterIdentity(value: string) {
@@ -249,11 +261,25 @@ export async function POST() {
         return jsonError("member_file_rows", 400);
       }
       for (const record of readMemberRows(values)) {
-        const identity =
-          emailKey(record.email) ||
-          birthdayIdentity(record.firstName, record.lastName, record.birthDate);
+        const identity = record.memberId
+          ? `member-id:${record.memberId}`
+          : emailKey(record.email) ||
+            birthdayIdentity(record.firstName, record.lastName, record.birthDate);
         const key = identity || nameIdentity(record.firstName, record.lastName);
-        if (!identity && recordsByIdentity.has(key)) {
+        const prior = recordsByIdentity.get(key);
+        if (
+          prior &&
+          (prior.memberId !== record.memberId ||
+            nameIdentity(prior.firstName, prior.lastName) !==
+              nameIdentity(record.firstName, record.lastName))
+        ) {
+          throw new Error(
+            record.memberId
+              ? "member_google_member_id_duplicate"
+              : "member_google_ambiguous_records",
+          );
+        }
+        if (!identity && prior) {
           throw new Error("member_google_ambiguous_records");
         }
         recordsByIdentity.set(key, record);
@@ -277,10 +303,12 @@ export async function POST() {
          FROM members WHERE deleted_at IS NULL`,
       );
       const byEmail = new Map<string, ExistingMemberRow>();
+      const byId = new Map<number, ExistingMemberRow>();
       const byBirthday = new Map<string, ExistingMemberRow[]>();
       const byName = new Map<string, ExistingMemberRow[]>();
       const byInviter = new Map<string, ExistingMemberRow[]>();
       for (const member of existing) {
+        byId.set(member.id, member);
         if (member.email) byEmail.set(emailKey(member.email), member);
         const fullName = `${member.first_name} ${member.last_name}`;
         for (const identity of [fullName, member.first_name, member.email].filter(
@@ -304,7 +332,21 @@ export async function POST() {
           : [];
         record.invitedByMemberId = inviterMatches.length === 1 ? inviterMatches[0].id : null;
         const identity = birthdayIdentity(record.firstName, record.lastName, record.birthDate);
+        const memberIdMatch = record.memberId ? byId.get(record.memberId) : undefined;
+        if (record.memberId && !memberIdMatch) {
+          skipped += 1;
+          continue;
+        }
+        if (
+          memberIdMatch &&
+          nameIdentity(memberIdMatch.first_name, memberIdMatch.last_name) !==
+            nameIdentity(record.firstName, record.lastName)
+        ) {
+          skipped += 1;
+          continue;
+        }
         const matched =
+          memberIdMatch ??
           (record.email ? byEmail.get(emailKey(record.email)) : undefined) ??
           (identity && byBirthday.get(identity)?.length === 1
             ? byBirthday.get(identity)?.[0]

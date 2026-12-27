@@ -130,6 +130,8 @@ The Students & enrollment page supports CSV/Excel enrollment and a one-click Goo
 
 Run `database/phase32-member-and-student-profile-images.sql` after Phase 31. Admins and leaders can upload a member list from the Members page using CSV or Excel (`.csv`, `.xlsx`, or `.xls`), with up to 500 records per import. The first row must contain `First name` and `Last name`, or a `Name` column; email, contact number, birthday, address, and status are optional. The import validates every row and checks existing email/name-and-birthday duplicates before saving any rows. A downloadable CSV template is available in the upload dialog. Member and Sunday School student profiles can use a camera or select an image (JPEG, PNG, or WebP, up to 5 MB). Profile photos are stored outside `public` and served through authenticated staff-only routes. Keep `private_uploads/profiles` writable and include it in private backups; files on local disk must be copied when moving the app to another server.
 
+Member Google Sheets sync accepts an optional `Member ID` column. New members receive a stable five-digit Church Number / User ID such as `00123`, based on the generated member record ID. Sync matches this ID first and verifies the submitted first and last names before updating; rows with unknown IDs or mismatched names are skipped. Without an ID, sync continues to match by email, birthday and name. Member forms check names and email addresses against existing records, and admins or leaders can optionally email the five-digit ID from either the add or edit form when SMTP is configured.
+
 ## Public church homepage and visitor prayer requests
 
 Run `database/phase27-public-homepage-and-prayer.sql` after Phase 26, then run Phases 28 and 29 in order. The public homepage shows only upcoming events that staff explicitly mark with “Show on public homepage”; existing events remain private by default. Event posters accept JPEG, PNG, and WebP images up to 5 MB and are saved under `public/uploads/events`. Keep that folder writable by the app and include uploaded files in deployment backups. Events can include a validated HTTP/HTTPS registration link. Configure optional church details in `.env.local` using the `CHURCH_*` values in `.env.example`. Visitor prayer requests are rate-limited, include a bot honeypot, and are private by default. Public requests are displayed on the homepage immediately after submission; names are never shown in the public feed. Private requests appear in the signed-in staff prayer inbox. Visitors can leave their name blank; public member search is intentionally not available. In production, configure the trusted proxy IP header before enabling the public prayer form.
@@ -137,3 +139,15 @@ Run `database/phase27-public-homepage-and-prayer.sql` after Phase 26, then run P
 ## Phase 43: recycle bin
 
 Run `database/phase43-recycle-bin.sql` once after Phase 42. Admins can open `/admin/recycle-bin` from Accounts & roles to restore deleted members, events, invitees and history, event registrations, prayer requests, ministries, and Sunday School students. Records remain recoverable for 30 days; expired records are permanently purged when an admin opens or uses the recycle bin.
+
+## Phase 44: storage library
+
+Run `database/phase44-storage.sql` once after Phase 43. The Storage module contains Special Number videos and sermon topics. Admins and leaders can manage items; members can view them. Uploaded MP4 and WebM videos are kept outside the public web directory under `private_uploads/storage` and streamed only to signed-in users with Storage access. Include `private_uploads/storage` in deployment backups. Deleted items remain recoverable in the admin recycle bin for 30 days.
+
+## Phase 45: Storage folders and sermon catalogs
+
+Run `database/phase45-storage-catalogs.sql` once after Phase 44. This adds video folders, singers, sermon meeting types, and sermon series. The type choices are Prayer Meeting, Sunday Service, and Gospel Hour. Folder and series names can be added from the Storage item form.
+
+## Phase 46: database-managed sermon types
+
+Run `database/phase46-storage-sermon-types.sql` once after Phase 45. Sermon types are stored as Storage options and can be added from the sermon topic form. Storage rejects duplicate video entries by song title, singers, and date, and duplicate sermon topics by topic, type, series, speaker, and date; when it finds a match, it displays the existing item.

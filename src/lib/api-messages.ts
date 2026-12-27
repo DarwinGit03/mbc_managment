@@ -42,6 +42,13 @@ const ERROR_MESSAGES: Record<string, string> = {
     "The selected student could not be found. Refresh the list and try again.",
   sunday_school_file_required: "Choose an Excel or CSV file to upload.",
   sunday_school_file_size: "The file is empty or larger than the 5 MB upload limit.",
+  storage_title_required: "Enter a title for this storage item.",
+  storage_url_invalid: "Enter a valid HTTPS link.",
+  storage_video_required: "Choose a video file or enter a video link.",
+  storage_video_size: "Choose a video smaller than the 100 MB upload limit.",
+  storage_video_type: "Upload an MP4 or WebM video file.",
+  storage_item_not_found: "The storage item could not be found. Refresh and try again.",
+  storage_collection_exists: "That folder, series, or type name already exists.",
   sunday_school_file_type: "Upload an Excel workbook (.xlsx or .xls) or CSV file.",
   sunday_school_file_empty: "The selected file does not contain any student rows.",
   sunday_school_file_unreadable: "The file could not be read. Check the workbook and try again.",
@@ -100,6 +107,10 @@ const ERROR_MESSAGES: Record<string, string> = {
     "One or more member rows have invalid values. Check email, phone, birthday, and status fields in the configured sheets.",
   member_google_ambiguous_records:
     "A full name appears more than once without an email or birthday. Add an email or birthday to distinguish those members before syncing.",
+  member_google_invalid_member_id:
+    "Enter a five-digit Church Number / User ID, or its numeric value from Google Sheets.",
+  member_google_member_id_duplicate:
+    "The same Member ID is listed with different names. Check the response sheet before syncing.",
   profile_image_required: "Choose a profile photo to upload.",
   profile_image_size: "The profile photo must be 5 MB or smaller.",
   profile_image_type: "Choose a JPEG, PNG, or WebP image.",

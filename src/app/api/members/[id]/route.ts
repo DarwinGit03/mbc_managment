@@ -1,9 +1,16 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireSession } from "@/lib/server/session";
 import { findMember, isDuplicateEmail } from "@/lib/server/members";
 import { jsonError, jsonOk, parseJson } from "@/lib/server/http";
 import { memberUpdateSchema } from "@/lib/validation/member";
+import { canSendMail, sendMemberIdEmail } from "@/lib/server/email";
+import { formatMemberId } from "@/lib/member-id";
+
+const memberUpdateRequestSchema = memberUpdateSchema.extend({
+  sendMemberIdEmail: z.boolean().optional().default(false),
+});
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -113,7 +120,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   if ("response" in auth) return auth.response;
   const id = await parseId(context);
   if (!id) return jsonError("not_found", 404);
-  const parsed = await parseJson(request, memberUpdateSchema);
+  const parsed = await parseJson(request, memberUpdateRequestSchema);
   if (!parsed.success) return parsed.response;
 
   const columnByField = {
@@ -142,7 +149,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   for (const [field, column] of Object.entries(columnByField)) {
     if (Object.hasOwn(parsed.data, field)) {
       assignments.push(`${column} = ?`);
-      values.push(parsed.data[field as keyof typeof parsed.data] ?? null);
+      values.push(parsed.data[field as keyof typeof columnByField] ?? null);
     }
   }
 
@@ -164,14 +171,40 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (!rows[0]) return jsonError("position_not_found", 400);
   }
   try {
-    values.push(id);
-    const [result] = await db.execute<ResultSetHeader>(
-      `UPDATE members SET ${assignments.join(", ")} WHERE id = ? AND deleted_at IS NULL`,
-      values,
-    );
-    if (!result.affectedRows) return jsonError("not_found", 404);
+    if (assignments.length === 0 && !parsed.data.sendMemberIdEmail) {
+      return jsonError("invalid_request", 400);
+    }
+    if (assignments.length > 0) {
+      values.push(id);
+      const [result] = await db.execute<ResultSetHeader>(
+        `UPDATE members SET ${assignments.join(", ")} WHERE id = ? AND deleted_at IS NULL`,
+        values,
+      );
+      if (!result.affectedRows) return jsonError("not_found", 404);
+    }
     const member = await findMember(id);
-    return member ? jsonOk({ member }) : jsonError("not_found", 404);
+    if (!member) return jsonError("not_found", 404);
+    let emailStatus: "not_requested" | "sent" | "not_configured" | "failed" | "no_email" =
+      "not_requested";
+    if (parsed.data.sendMemberIdEmail) {
+      if (!member.email) {
+        emailStatus = "no_email";
+      } else if (!canSendMail()) {
+        emailStatus = "not_configured";
+      } else {
+        try {
+          await sendMemberIdEmail({
+            to: member.email,
+            name: `${member.firstName} ${member.lastName}`,
+            memberId: formatMemberId(member.id),
+          });
+          emailStatus = "sent";
+        } catch {
+          emailStatus = "failed";
+        }
+      }
+    }
+    return jsonOk({ member, emailStatus });
   } catch (error) {
     if (isDuplicateEmail(error)) return jsonError("email_already_exists", 409);
     return jsonError("internal_error", 500);

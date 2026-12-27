@@ -179,6 +179,7 @@ export async function readSession(): Promise<SessionUser | null> {
     "invitations",
     "invite_registrations",
     "prayers",
+    "storage",
     "accounts",
   ] as const) {
     moduleOverrides[moduleKey] ??= rolePermissions[moduleKey]?.view;

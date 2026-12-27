@@ -22,6 +22,7 @@ type ModuleIconName =
   | "invitations"
   | "registration"
   | "prayer"
+  | "storage"
   | "accounts";
 
 function ModuleIcon({ name }: { name: ModuleIconName }) {
@@ -100,6 +101,13 @@ function ModuleIcon({ name }: { name: ModuleIconName }) {
           <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
           <circle cx="12" cy="9" r="2.3" />
           <path d="M7.8 16a4.7 4.7 0 0 1 8.4 0" />
+        </svg>
+      );
+    case "storage":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M3 9h18m-12 4 5 3-5 3z" />
         </svg>
       );
   }
@@ -227,6 +235,14 @@ async function SignedInDashboard() {
       href: "/prayers",
       key: "prayers",
       action: "Open prayer support",
+    },
+    {
+      title: "Storage",
+      icon: "storage",
+      description: "Browse Special Number videos and sermon topics.",
+      href: "/storage",
+      key: "storage",
+      action: "Open Storage",
     },
     {
       title: "Accounts",

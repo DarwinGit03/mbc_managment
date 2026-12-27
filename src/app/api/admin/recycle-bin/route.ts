@@ -64,6 +64,10 @@ export async function GET() {
                 CONCAT(item.first_name, ' ', item.last_name), item.deleted_at, deleter.display_name
          FROM sunday_school_students item LEFT JOIN users deleter ON deleter.id = item.deleted_by_user_id
          WHERE item.deleted_at IS NOT NULL
+         UNION ALL
+         SELECT 'storage', item.id, item.title, item.deleted_at, deleter.display_name
+         FROM storage_items item LEFT JOIN users deleter ON deleter.id = item.deleted_by_user_id
+         WHERE item.deleted_at IS NOT NULL
        ) deleted_items
        ORDER BY deleted_at DESC, record_type, id DESC`,
     );

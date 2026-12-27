@@ -54,3 +54,24 @@ export async function sendPasswordRecoveryCode(input: { to: string; name: string
   });
   return true;
 }
+
+export async function sendMemberIdEmail(input: { to: string; name: string; memberId: string }) {
+  if (!canSendMail()) return false;
+  const port = Number(process.env.SMTP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid SMTP port.");
+
+  const transport = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    secure: process.env.SMTP_SECURE === "true" || port === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+  });
+
+  await transport.sendMail({
+    from: process.env.MAIL_FROM,
+    to: input.to,
+    subject: "Your Church Number / User ID",
+    text: `Greetings, ${input.name},\n\nYour 5-digit Church Number / User ID is: ${input.memberId}\n\nPlease save this number. Use it as your Church Number / User ID.\n\nIf you believe this message was sent in error, please contact the church office.`,
+  });
+  return true;
+}

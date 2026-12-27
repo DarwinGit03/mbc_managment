@@ -5,12 +5,13 @@ import Image from "next/image";
 import { PhotoCaptureActions } from "@/app/components/photo-capture-actions";
 import { BrandLogo } from "@/app/components/brand-logo";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MEMBER_STATUSES, type MemberStatus } from "@/lib/domain";
 import { SearchableSelect } from "@/app/components/searchable-select";
 import { FeedbackToast } from "@/app/components/feedback";
 import { apiErrorMessage } from "@/lib/client/api-error";
 import { emailValidationMessage, phoneValidationMessage, uppercaseText } from "@/lib/text-format";
+import { formatMemberId } from "@/lib/member-id";
 import { LogoutButton } from "../../dashboard/logout-button";
 
 type Person = {
@@ -45,6 +46,15 @@ type FormValues = Omit<
   Person,
   "id" | "createdAt" | "invitedByName" | "createdByName" | "churchPosition" | "profileImageUrl"
 >;
+
+type DuplicateMatch = {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  birthDate: string | null;
+  status: string;
+};
 
 type InviteHistoryItem = {
   id: number;
@@ -113,6 +123,11 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [sendMemberIdEmail, setSendMemberIdEmail] = useState(false);
+  const [duplicateMatches, setDuplicateMatches] = useState<DuplicateMatch[]>([]);
+  const [duplicateEmailMatches, setDuplicateEmailMatches] = useState<DuplicateMatch[]>([]);
+  const [checkingDuplicate, setCheckingDuplicate] = useState(false);
+  const duplicateCheckRequest = useRef(0);
   const [phoneError, setPhoneError] = useState("");
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
@@ -120,13 +135,19 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
   const [addedConfirmation, setAddedConfirmation] = useState<{
     id: number;
     savedBy: string | null;
+    emailStatus: "not_requested" | "sent" | "not_configured" | "failed";
   } | null>(null);
   const [showUpdateChoice, setShowUpdateChoice] = useState(false);
+  const [updateEmailStatus, setUpdateEmailStatus] = useState<
+    "not_requested" | "sent" | "not_configured" | "failed" | "no_email"
+  >("not_requested");
 
   useEffect(() => {
     // A cached profile route can be revisited with the same member ID.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setShowUpdateChoice(false);
+    setSendMemberIdEmail(false);
+    setUpdateEmailStatus("not_requested");
   }, [pathname]);
 
   useEffect(() => {
@@ -204,6 +225,61 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
+  function clearDuplicateResults() {
+    duplicateCheckRequest.current += 1;
+    setDuplicateMatches([]);
+    setDuplicateEmailMatches([]);
+    setCheckingDuplicate(false);
+  }
+
+  async function checkMemberDuplicates(values: {
+    firstName?: string;
+    lastName?: string;
+    email?: string | null;
+  }) {
+    if (readOnly) return;
+    const firstName = (values.firstName ?? form?.firstName ?? "").trim();
+    const lastName = (values.lastName ?? form?.lastName ?? "").trim();
+    const email = (values.email ?? form?.email ?? "").trim();
+    const hasName = Boolean(firstName && lastName);
+    const hasValidEmail = Boolean(email && !emailValidationMessage(email));
+    if (!hasName && !hasValidEmail) {
+      clearDuplicateResults();
+      return;
+    }
+
+    const requestId = ++duplicateCheckRequest.current;
+    setCheckingDuplicate(true);
+    try {
+      const params = new URLSearchParams();
+      if (hasName) {
+        params.set("firstName", firstName);
+        params.set("lastName", lastName);
+      }
+      if (hasValidEmail) params.set("email", email);
+      if (id !== undefined) params.set("excludeId", String(id));
+      const response = await fetch(`/api/members/check-duplicate?${params}`, {
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (requestId !== duplicateCheckRequest.current) return;
+      if (response.ok) {
+        setDuplicateMatches(data.nameMatches);
+        setDuplicateEmailMatches(data.emailMatches);
+      } else {
+        setDuplicateMatches([]);
+        setDuplicateEmailMatches([]);
+      }
+    } catch {
+      if (requestId === duplicateCheckRequest.current) {
+        setDuplicateMatches([]);
+        setDuplicateEmailMatches([]);
+      }
+    } finally {
+      if (requestId === duplicateCheckRequest.current) setCheckingDuplicate(false);
+    }
+  }
+
   function setField<K extends keyof FormValues>(key: K, value: FormValues[K]) {
     setForm((current) => (current ? { ...current, [key]: value } : current));
   }
@@ -233,17 +309,22 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
       const response = await fetch(isNew ? "/api/members" : `/api/members/${id}`, {
         method: isNew ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, sendMemberIdEmail }),
       });
       const data = await response.json();
       if (!response.ok) {
         throw new Error(apiErrorMessage(data, "Could not save this profile."));
       }
       if (isNew) {
-        setAddedConfirmation({ id: data.member.id, savedBy: data.member.createdByName ?? null });
+        setAddedConfirmation({
+          id: data.member.id,
+          savedBy: data.member.createdByName ?? null,
+          emailStatus: data.emailStatus ?? "not_requested",
+        });
         return;
       }
       setPerson(data.member);
+      setUpdateEmailStatus(data.emailStatus ?? "not_requested");
       setNotice("Changes saved successfully.");
       setShowUpdateChoice(true);
     } catch (cause) {
@@ -343,6 +424,9 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                   <h1 className="mt-1 text-3xl font-semibold tracking-tight">
                     {person.firstName} {person.lastName}
                   </h1>
+                  <p className="mt-1 text-xs font-medium text-stone-500">
+                    User ID: {formatMemberId(person.id)}
+                  </p>
                   <p className="mt-1 text-sm capitalize text-stone-500">{person.status}</p>
                 </div>
               </div>
@@ -418,6 +502,11 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                 <h1 className="mt-2 text-3xl font-semibold tracking-tight">
                   {isNew ? "Add a member" : `${person?.firstName} ${person?.lastName}`}
                 </h1>
+                {!isNew && person && (
+                  <p className="mt-1 text-xs font-medium text-stone-500">
+                    User ID: {formatMemberId(person.id)}
+                  </p>
+                )}
                 <p className="mt-2 text-sm text-stone-500">
                   {person
                     ? "Update details and select Save changes below."
@@ -494,8 +583,19 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                       required
                       className={inputClass}
                       value={form.firstName}
-                      onChange={(e) => setField("firstName", uppercaseText(e.target.value))}
-                      onBlur={(e) => setField("firstName", uppercaseText(e.target.value))}
+                      onChange={(e) => {
+                        clearDuplicateResults();
+                        setField("firstName", uppercaseText(e.target.value));
+                      }}
+                      onBlur={(e) => {
+                        const firstName = uppercaseText(e.target.value);
+                        setField("firstName", firstName);
+                        void checkMemberDuplicates({
+                          firstName,
+                          lastName: form.lastName,
+                          email: form.email,
+                        });
+                      }}
                     />
                   </label>
                   <label>
@@ -504,10 +604,57 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                       required
                       className={inputClass}
                       value={form.lastName}
-                      onChange={(e) => setField("lastName", uppercaseText(e.target.value))}
-                      onBlur={(e) => setField("lastName", uppercaseText(e.target.value))}
+                      onChange={(e) => {
+                        clearDuplicateResults();
+                        setField("lastName", uppercaseText(e.target.value));
+                      }}
+                      onBlur={(e) => {
+                        const lastName = uppercaseText(e.target.value);
+                        setField("lastName", lastName);
+                        void checkMemberDuplicates({
+                          firstName: form.firstName,
+                          lastName,
+                          email: form.email,
+                        });
+                      }}
                     />
                   </label>
+                  {((checkingDuplicate && form.firstName.trim() && form.lastName.trim()) ||
+                    duplicateMatches.length > 0) && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 sm:col-span-2">
+                      {checkingDuplicate ? (
+                        <p className="text-sm text-amber-900">Checking for an existing member…</p>
+                      ) : (
+                        <>
+                          <p className="text-sm font-semibold text-amber-950">
+                            A member with this name already exists. Check the record before you
+                            {isNew ? " add another one." : " save changes."}
+                          </p>
+                          <ul className="mt-2 space-y-1.5">
+                            {duplicateMatches.map((match) => (
+                              <li key={match.id}>
+                                <Link
+                                  href={`/members/${match.id}`}
+                                  target="_blank"
+                                  className="text-sm font-medium text-indigo-900 underline decoration-indigo-300 underline-offset-2"
+                                >
+                                  {match.firstName} {match.lastName} · {formatMemberId(match.id)}
+                                  {match.birthDate ? ` · Birthday ${match.birthDate}` : ""}
+                                </Link>
+                                <span className="ml-2 text-xs capitalize text-stone-600">
+                                  {match.status}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="mt-2 text-xs text-amber-900">
+                            Names can be shared by different people. Review the record before you
+                            continue.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  )}
                   <label>
                     <span className={labelClass}>Preferred name/nickname</span>
                     <input
@@ -535,8 +682,16 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                       aria-invalid={Boolean(emailError)}
                       aria-describedby={emailError ? "member-email-error" : undefined}
                       onChange={(e) => {
+                        clearDuplicateResults();
                         setField("email", e.target.value);
                         setEmailError(emailValidationMessage(e.target.value));
+                      }}
+                      onBlur={(e) => {
+                        void checkMemberDuplicates({
+                          firstName: form.firstName,
+                          lastName: form.lastName,
+                          email: e.target.value,
+                        });
                       }}
                     />
                     {emailError && (
@@ -549,6 +704,35 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                       </span>
                     )}
                   </label>
+                  {(duplicateEmailMatches.length > 0 ||
+                    (checkingDuplicate && Boolean(form.email?.trim()))) && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 sm:col-span-2">
+                      {checkingDuplicate && duplicateEmailMatches.length === 0 ? (
+                        <p className="text-sm text-amber-900">Checking this email address…</p>
+                      ) : (
+                        <>
+                          <p className="text-sm font-semibold text-amber-950">
+                            This email address is already used by another member.
+                          </p>
+                          <ul className="mt-2 space-y-1.5">
+                            {duplicateEmailMatches.map((match) => (
+                              <li key={match.id}>
+                                <Link
+                                  href={`/members/${match.id}`}
+                                  target="_blank"
+                                  className="text-sm font-medium text-indigo-900 underline decoration-indigo-300 underline-offset-2"
+                                >
+                                  {match.firstName} {match.lastName} · {formatMemberId(match.id)}
+                                  {match.email ? ` · ${match.email}` : ""}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   <label>
                     <span className={labelClass}>Contact number</span>
                     <input
@@ -901,6 +1085,27 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
                   onChange={(e) => setField("staffNotes", e.target.value)}
                 />
               </section>
+
+              {!readOnly && (
+                <label className="flex items-start gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={sendMemberIdEmail}
+                    disabled={!form.email}
+                    onChange={(event) => setSendMemberIdEmail(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-emerald-900"
+                  />
+                  <span>
+                    <span className="block font-medium text-stone-800">
+                      Email the member their 5-digit Church Number / User ID
+                    </span>
+                    <span className="mt-0.5 block text-xs text-stone-500">
+                      They can enter this ID in the online registration form to match their Google
+                      Sheets response to this record.
+                    </span>
+                  </span>
+                </label>
+              )}
               <div className="flex flex-col-reverse justify-between gap-3 border-t border-stone-200 pt-5 sm:flex-row sm:items-center">
                 <Link
                   href="/members"
@@ -946,6 +1151,17 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
               Continue reviewing {person.firstName} {person.lastName}&apos;s record, or return to
               the workspace home.
             </p>
+            {updateEmailStatus !== "not_requested" && (
+              <p className="mt-3 rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700">
+                {updateEmailStatus === "sent"
+                  ? "The Church Number / User ID email was sent."
+                  : updateEmailStatus === "not_configured"
+                    ? "Changes were saved, but email is not configured. Share the number manually."
+                    : updateEmailStatus === "no_email"
+                      ? "Changes were saved, but this member has no email address."
+                      : "Changes were saved, but the email could not be sent. Share the number manually."}
+              </p>
+            )}
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -994,6 +1210,19 @@ export function MemberProfile({ id, readOnly = false }: { id?: number; readOnly?
             <p className="mt-2 text-sm leading-6 text-stone-600">
               {form?.firstName} {form?.lastName} has been added to Members.
             </p>
+            <p className="mt-2 rounded-xl bg-stone-50 px-3 py-2 text-sm text-stone-700">
+              Church Number / User ID:{" "}
+              <span className="font-semibold">{formatMemberId(addedConfirmation.id)}</span>
+            </p>
+            {addedConfirmation.emailStatus !== "not_requested" && (
+              <p className="mt-2 text-sm text-stone-600">
+                {addedConfirmation.emailStatus === "sent"
+                  ? "The Church Number / User ID email was sent."
+                  : addedConfirmation.emailStatus === "not_configured"
+                    ? "The member was saved, but email is not configured. Share the number manually."
+                    : "The member was saved, but the email could not be sent. Share the number manually."}
+              </p>
+            )}
             <p className="mt-1 text-sm text-stone-600">
               Added by{" "}
               <span className="font-medium text-stone-900">

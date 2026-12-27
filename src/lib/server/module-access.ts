@@ -9,6 +9,7 @@ export const MODULE_KEYS = [
   "invitations",
   "invite_registrations",
   "prayers",
+  "storage",
   "accounts",
 ] as const;
 
@@ -27,6 +28,7 @@ export const MODULES: { key: ModuleKey; label: string; href: string }[] = [
     href: "/invite-registrations",
   },
   { key: "prayers", label: "Prayer support", href: "/prayers" },
+  { key: "storage", label: "Storage", href: "/storage" },
   { key: "accounts", label: "Accounts", href: "/admin/users" },
 ];
 export type ModuleOverrides = Partial<Record<ModuleKey, boolean>>;
@@ -66,7 +68,7 @@ export type EffectiveModuleActions = Record<ModuleKey, ModuleActionAccess>;
 const DEFAULT_MODULES: Record<Role, readonly ModuleKey[]> = {
   admin: MODULES.map((module) => module.key),
   leader: MODULES.filter((module) => module.key !== "accounts").map((module) => module.key),
-  member: ["events", "prayers"],
+  member: ["events", "prayers", "storage"],
 };
 
 export function isModuleKey(value: string): value is ModuleKey {
@@ -119,7 +121,7 @@ export function canRolePerformModuleAction(
     if (moduleKey === "accounts") return false;
     if (action === "create") return true;
     if (action === "update") return true;
-    return ["sunday_school", "invite_registrations", "prayers"].includes(moduleKey);
+    return ["sunday_school", "invite_registrations", "prayers", "storage"].includes(moduleKey);
   }
   return moduleKey === "prayers" && action === "create";
 }
